@@ -72,3 +72,20 @@ test('velocity limits hold along the whole path', () => {
     b.forEach((v, j) => assert.ok(Math.abs(v - a[j]) / (2 * h) <= 0.5 * ROBOT.vmax[j] * 1.001));
   }
 });
+
+// Requests where an earlier version returned a path that clipped a part.
+const CLIPPING = [
+  [[0.30355395898222925, -0.23080381625331936, 0.04391814457019791, 1.1448516722302884], [0.3596792327007279, 0.11933789032045752, 0.04222106668865308, -0.9206608501262963]],
+  [[0.23109443839639426, -0.3320470193517394, 0.03757042464101687, 0.2789565450511873], [0.4493607039097697, 0.1461677581188269, 0.1564503548736684, 0.4031987164635211]],
+  [[0.3861209873575717, -0.20618223901838062, 0.04673243677942082, -1.4790345921646804], [0.4599185328697786, 0.31320837415987623, 0.07001473315292969, 1.1696432065218687]],
+];
+
+test('paths past the parts also pass the check the app runs before moving', () => {
+  const pose = ([x, y, z, yaw]) =>
+    chooseSolution(ikAnalytic({ p: [x, y, z], R: fromRpy(Math.PI, 0, yaw) }, { seed: HOME }), HOME).q;
+  CLIPPING.forEach(([a, b], n) => {
+    const path = planAround(pose(a), pose(b), createWorld(), { opening: 0.06 });
+    assert.ok(!path.error, path.error);
+    assert.equal(checkTrajectory(path, createWorld(), { opening: 0.06 }), null, `request ${n}`);
+  });
+});

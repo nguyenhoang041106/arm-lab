@@ -10,10 +10,10 @@
 // the path can still be finished; a forward pass then accelerates as hard as
 // allowed without exceeding it.
 import {
-  apply, clamp, lerp, mul, norm, rotExp, rotLog, scale, sub, transpose,
+  apply, clamp, lerp, mul, norm, rotExp, rotLog, scale, sub, transpose, wrapAngle,
 } from './math.js';
 import { fk, ROBOT } from './robot.js';
-import { chooseSolution, ikAnalytic } from './ik.js';
+import { ikAnalytic, jointDistance } from './ik.js';
 import { jacobian, solve } from './jacobian.js';
 import { whyUnreachable } from './jog.js';
 
@@ -89,8 +89,11 @@ export function planLinear(from, target, { speed = 1, robot = ROBOT } = {}) {
   // Sample the path, staying on one joint configuration.
   const jointsAt = (s, near) => {
     const solutions = ikAnalytic(poseAt(s), { seed: near, robot });
-    const best = chooseSolution(solutions, near);
-    return best ? { q: best.q } : { error: whyUnreachable(solutions, robot) };
+    if (!solutions.length) return { error: whyUnreachable(solutions, robot) };
+    // Follow the branch nearest the last point even when it has left the joint
+    // limits, so that a limit is reported as a limit and not as a failed flip.
+    const followed = solutions.map((sol) => sol.q.map((v, j) => near[j] + wrapAngle(v - near[j])));
+    return { q: followed.reduce((a, b) => (jointDistance(b, near) < jointDistance(a, near) ? b : a)) };
   };
   // q'(s) on the path, from J q' = twist. Null at a singularity.
   const slopeAt = (point) => solve(jacobian(point, robot), twist);
@@ -125,6 +128,8 @@ export function planLinear(from, target, { speed = 1, robot = ROBOT } = {}) {
       pending.push((next + s.at(-1)) / 2);
       continue;
     }
+    const over = whyUnreachable([{ q: result.q }], robot);
+    if (over) return { type: 'linear', error: `${over} at ${percent} % of the line` };
     pending.pop();
     s.push(next);
     q.push(result.q);

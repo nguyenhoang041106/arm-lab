@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { singularity, LIMITS } from '../src/core/singularity.js';
 import { fk, ROBOT } from '../src/core/robot.js';
+import { jacobian, solve } from '../src/core/jacobian.js';
+import { rng } from './helpers.js';
 import { DEG } from '../src/core/math.js';
 
 const q = (...deg) => deg.map((v) => v * DEG);
@@ -51,4 +53,20 @@ test('joint speed demand grows as the wrist approaches its singularity', () => {
 
 test('thresholds are ordered', () => {
   for (const t of Object.values(LIMITS)) assert.ok(t.critical < t.warn);
+});
+
+test('the speed demand is the worst over every direction, not only X, Y and Z', () => {
+  const pose = q(20, 25, -30, 40, 35, 10);
+  const J = jacobian(pose);
+  const rand = rng(3);
+  let worst = 0;
+  for (let n = 0; n < 4000; n++) {
+    const d = [0, 1, 2].map(() => rand() - 0.5);
+    const length = Math.hypot(...d);
+    const dq = solve(J, [...d.map((v) => (0.1 * v) / length), 0, 0, 0]);
+    worst = Math.max(worst, ...dq.map((v, j) => Math.abs(v) / ROBOT.vmax[j]));
+  }
+  const { speedDemand } = singularity(pose);
+  assert.ok(speedDemand >= worst - 1e-12, `${speedDemand} is below ${worst}`);
+  assert.ok(speedDemand <= worst * 1.01, `${speedDemand} is far above ${worst}`);
 });

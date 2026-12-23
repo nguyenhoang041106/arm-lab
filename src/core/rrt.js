@@ -2,14 +2,15 @@
 // something: RRT-Connect (two trees that grow toward each other), followed by
 // shortcutting to remove the zig-zags. Randomness is seeded, so the same
 // request always gives the same path.
-import { collisions } from './collision.js';
+import { checkTrajectory, collisions } from './collision.js';
 import { planJoint } from './trajectory.js';
 import { ROBOT } from './robot.js';
 import { cloneWorld } from './world.js';
 
 const DEGREE = Math.PI / 180;
 const STEP = 12 * DEGREE; // how far a tree grows at a time
-const CHECK = 1 * DEGREE; // spacing of collision checks along an edge
+const CHECK = 0.5 * DEGREE; // spacing of collision checks along an edge
+const ATTEMPTS = 4;
 
 function random(seed) {
   let s = seed >>> 0;
@@ -135,9 +136,19 @@ export function planAround(from, to, world, {
     for (let i = 1; i <= steps; i++) if (!free(between(a, b, i / steps))) return false;
     return true;
   };
-  if (edgeFree(from, to)) return chain([from, to], { speed, robot });
-  const rand = random(seed);
-  const path = search(from, to, free, edgeFree, rand, robot, iterations);
-  if (!path) return { error: 'no collision-free path was found' };
-  return chain(shorten(path, edgeFree, rand), { speed, robot });
+  // The app checks a move again before running it, at other points along it.
+  // A path is only returned if it passes that same check.
+  const passes = (path) => !checkTrajectory(path, world, { opening, robot });
+  if (edgeFree(from, to)) {
+    const direct = chain([from, to], { speed, robot });
+    if (passes(direct)) return direct;
+  }
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    const rand = random(seed + attempt);
+    const path = search(from, to, free, edgeFree, rand, robot, iterations);
+    if (!path) break;
+    const result = chain(shorten(path, edgeFree, rand), { speed, robot });
+    if (passes(result)) return result;
+  }
+  return { error: 'no collision-free path was found' };
 }

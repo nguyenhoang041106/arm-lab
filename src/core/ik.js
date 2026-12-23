@@ -7,7 +7,7 @@
 //
 // Numeric: damped least squares on the Jacobian, used as a cross-check.
 import {
-  apply, clamp, column, mul, norm, rotLog, scale, sub, transpose, wrapAngle,
+  DEG, apply, clamp, column, mul, norm, rotLog, scale, sub, transpose, wrapAngle,
 } from './math.js';
 import { fk, ROBOT } from './robot.js';
 import { jacobian, solve } from './jacobian.js';
@@ -40,6 +40,20 @@ function armRotation(q1, q2, q3) {
 }
 
 export function ikAnalytic(target, { seed = [0, 0, 0, 0, 0, 0], robot = ROBOT } = {}) {
+  const first = branches(target, seed, robot);
+  if (!first[0]?.shoulderSingular || first.some((s) => s.withinLimits)) return first;
+  // The wrist is right over axis 1, so joint 1 may take any angle. Try others.
+  for (let step = 1; step <= 12; step++) {
+    for (const sign of [1, -1]) {
+      const next = branches(target, [sign * step * 15 * DEG, ...seed.slice(1)], robot);
+      if (next.some((s) => s.withinLimits)) return next;
+    }
+  }
+  return first;
+}
+
+/** The eight combinations of shoulder, elbow and wrist. */
+function branches(target, seed, robot) {
   const { d1, a2, a3, d4, d6, tool, limits } = robot;
   const approach = column(target.R, 2);
   const wrist = sub(target.p, scale(approach, d6 + tool));

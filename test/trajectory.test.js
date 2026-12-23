@@ -173,3 +173,9 @@ test('lines next to a singularity still respect the joint speed and acceleration
     assert.ok(peak.v <= 1.02 && peak.a <= 1.1, `line ${n}: v ${peak.v.toFixed(3)} a ${peak.a.toFixed(3)}`);
   });
 });
+
+test('a line that runs into a joint limit says so, not that there is a singularity', () => {
+  const pose = (x, y, z, yaw) => ({ p: [x, y, z], R: fromRpy(Math.PI, 0, yaw) });
+  const from = chooseSolution(ikAnalytic(pose(0.3, -0.4, 0.3, Math.PI), { seed: HOME }), HOME).q;
+  assert.match(planLinear(from, pose(0.3, 0.4, 0.3, 0)).error ?? '', /joint limit on J6 at 9[45] %/);
+});

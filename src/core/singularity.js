@@ -41,17 +41,17 @@ export function singularity(q, robot = ROBOT) {
 
 /**
  * The largest share of any joint's speed limit needed to move the tool at
- * 0.1 m/s along the worst of the X, Y and Z directions, orientation fixed.
+ * 0.1 m/s in the worst direction, orientation fixed. For joint j, speed is a
+ * linear function of the tool velocity, so its maximum over all directions is
+ * the length of that function's three coefficients.
  */
 function speedDemand(J, manipulability, robot) {
   if (manipulability < 1e-12) return Infinity;
-  let worst = 0;
-  for (let axis = 0; axis < 3; axis++) {
+  const perAxis = [0, 1, 2].map((axis) => {
     const twist = [0, 0, 0, 0, 0, 0];
     twist[axis] = 0.1;
-    const dq = solve(J, twist);
-    if (!dq) return Infinity;
-    dq.forEach((v, j) => (worst = Math.max(worst, Math.abs(v) / robot.vmax[j])));
-  }
-  return worst;
+    return solve(J, twist);
+  });
+  if (perAxis.some((dq) => !dq)) return Infinity;
+  return Math.max(...robot.vmax.map((v, j) => Math.hypot(...perAxis.map((dq) => dq[j])) / v));
 }

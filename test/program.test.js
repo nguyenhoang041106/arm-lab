@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseProgram } from '../src/core/program.js';
+import { NAME, parseProgram } from '../src/core/program.js';
 import { compile, teach } from '../src/core/interpreter.js';
 import { defaultPoints, PROGRAMS } from '../src/core/examples.js';
 import { createWorld } from '../src/core/world.js';
@@ -125,4 +125,9 @@ test('a taught point records joints and tool pose', () => {
   const point = teach(HOME);
   assertClose(point.q, HOME, 0);
   assertClose(point.pose.p, fk(HOME).tcp.p, 0);
+});
+
+test('a point cannot be called __proto__', () => {
+  assert.equal(NAME.test('__proto__'), false);
+  assert.equal(NAME.test('_a'), true);
 });

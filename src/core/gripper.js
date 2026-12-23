@@ -1,5 +1,5 @@
 // What closing and opening the gripper does to the parts in the cell.
-import { column, compose, dot, invert, norm, rotZ, sub } from './math.js';
+import { add, column, compose, dot, invert, norm, rotZ, sub } from './math.js';
 import { fk, ROBOT } from './robot.js';
 import { boxBox, boxCorners } from './geometry.js';
 import { GRIPPER, partBox } from './world.js';
@@ -29,6 +29,14 @@ export function findGrasp(world, q, robot = ROBOT) {
   const finger = column(tcp.R, 1);
   const along = Math.max(Math.abs(dot(finger, column(part.pose.R, 0))), Math.abs(dot(finger, column(part.pose.R, 1))));
   if (degrees(along) > WITHIN.yaw) return { error: `the fingers are turned ${degrees(along).toFixed(0)}° from the faces of part ${part.id}` };
+  // Pulling a part from under another would leave the upper one in the air.
+  const above = {
+    c: add(part.pose.p, [0, 0, part.size[2] / 2 + 0.002]), R: part.pose.R,
+    h: [part.size[0] / 2, part.size[1] / 2, 0.002],
+  };
+  const resting = world.parts.find((other) => other !== part
+    && other.pose.p[2] > part.pose.p[2] && boxBox(above, partBox(other), 0.0005));
+  if (resting) return { error: `part ${resting.id} is on top of part ${part.id}` };
   return { id: part.id, offset: compose(invert(tcp), part.pose), width: part.size[1] };
 }
 

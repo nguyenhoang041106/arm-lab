@@ -11,7 +11,8 @@
 //   REPEAT n ... END       run the lines in between n times
 //   # comment
 
-export const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,23}$/;
+// __proto__ is not an ordinary object key, so it cannot name a point.
+export const NAME = /^(?!__proto__$)[A-Za-z_][A-Za-z0-9_]{0,23}$/;
 
 const FORMS = {
   SPEED: 'SPEED percent', MOVEJ: 'MOVEJ name [UP mm]', MOVEL: 'MOVEL name [UP mm]',

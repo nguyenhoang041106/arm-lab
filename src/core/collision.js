@@ -20,6 +20,7 @@ const SELF_PAIRS = [
   ['base', 'forearm'], ['base', 'wrist'], ['base', 'tool'],
   ['shoulder', 'forearm'], ['shoulder', 'wrist'], ['shoulder', 'tool'],
   ['upper', 'wrist'], ['upper', 'tool'],
+  ['forearm', 'tool'],
 ];
 
 export function armShapes(q, opening, robot = ROBOT) {
@@ -103,7 +104,8 @@ export function collisions(q, world, { opening = 0.06, tolerance = 0.0005, robot
   }
   const moving = held ? [...arm, held] : arm;
   const solids = [
-    ...world.obstacles.filter((o) => o.enabled).map((o) => ({ id: o.id, name: o.id, box: o })),
+    // A copy, so that the bounding sphere is cached on it and not on the cell.
+    ...world.obstacles.filter((o) => o.enabled).map((o) => ({ id: o.id, name: o.id, box: { c: o.c, R: o.R, h: o.h } })),
     ...world.parts.filter((p) => p.id !== world.held?.id)
       .map((p) => ({ id: p.id, name: `part ${p.id}`, box: partBox(p) })),
   ];
@@ -125,25 +127,33 @@ export function collisions(q, world, { opening = 0.06, tolerance = 0.0005, robot
  * First collision along a trajectory, or null. Samples so that no joint moves
  * more than `maxStep` radians between checks; anything thinner than the motion
  * in one step could be missed.
+ *
+ * With `ignoreStart`, contacts that exist at the start are allowed until they
+ * clear, so that the arm can back out. A new contact, one that comes back, or
+ * one still there at the end is reported.
  */
-export function checkTrajectory(trajectory, world, { opening, robot = ROBOT, maxStep = 0.0087 } = {}) {
+export function checkTrajectory(trajectory, world, { opening, robot = ROBOT, maxStep = 0.0087, ignoreStart = false } = {}) {
   const { duration } = trajectory;
+  const pair = (hit) => `${hit.a}|${hit.b}`;
   let t = 0;
   let previous = trajectory.sample(0).q;
   let dt = duration / Math.max(1, Math.ceil(duration / 0.01));
+  let tolerated = new Set(ignoreStart ? collisions(previous, world, { opening, robot }).map(pair) : []);
   for (;;) {
     const found = collisions(previous, world, { opening, robot });
-    if (found.length) return { t, q: previous, hits: found };
-    if (t >= duration) return null;
+    const fresh = found.filter((hit) => !tolerated.has(pair(hit)));
+    if (fresh.length) return { t, q: previous, hits: fresh };
+    if (t >= duration) return found.length ? { t, q: previous, hits: found } : null;
+    tolerated = new Set(found.map(pair));
     let next = Math.min(duration, t + dt);
     let q = trajectory.sample(next).q;
-    const change = Math.max(...q.map((v, i) => Math.abs(v - previous[i])));
-    if (change > maxStep) {
-      next = t + ((next - t) * maxStep) / change * 0.9;
+    const change = () => Math.max(...q.map((v, i) => Math.abs(v - previous[i])));
+    for (let tries = 0; change() > maxStep && tries < 40; tries++) {
+      next = t + (next - t) * Math.min(0.5, (0.9 * maxStep) / change());
       q = trajectory.sample(next).q;
     }
+    dt = Math.min((next - t) * 1.5, 0.02);
     t = next;
     previous = q;
-    dt = Math.min(dt * 1.5, 0.02);
   }
 }

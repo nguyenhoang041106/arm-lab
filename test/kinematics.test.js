@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fk, ROBOT } from '../src/core/robot.js';
 import { jacobian, det, singularValues } from '../src/core/jacobian.js';
+import { HOME } from '../src/core/robot.js';
 import { ikAnalytic, ikNumeric, chooseSolution } from '../src/core/ik.js';
 import { fixtures, assertClose, rng, sameAngles, wrap } from './helpers.js';
 
@@ -124,4 +125,23 @@ test('numeric IK converges to the analytic answer', () => {
     assert.ok(analytic.some((s) => s.q.every((v, i) => Math.abs(wrap(v - res.q[i])) < 1e-4)));
   }
   assert.ok(solved >= 36, `only ${solved} of 40 converged`);
+});
+
+test('with the wrist centre right over axis 1, joint 1 is free and IK still finds a way', () => {
+  const rand = rng(11);
+  const L = Math.hypot(ROBOT.a3, ROBOT.d4), phi = Math.atan2(ROBOT.d4, ROBOT.a3);
+  let tried = 0, missed = 0;
+  while (tried < 300) {
+    const q = ROBOT.limits.map(([lo, hi]) => lo + (hi - lo) * rand());
+    // Choose q2 so that the wrist centre sits on the base axis.
+    const beta = q[2] + phi;
+    q[1] = Math.atan2(-L * Math.sin(beta), ROBOT.a2 + L * Math.cos(beta));
+    if (q[1] < ROBOT.limits[1][0] || q[1] > ROBOT.limits[1][1]) continue;
+    tried++;
+    const solutions = ikAnalytic(fk(q).tcp, { seed: HOME });
+    const best = chooseSolution(solutions, HOME);
+    if (!best) missed++;
+    else assertClose(fk(best.q).tcp.p, fk(q).tcp.p, 1e-9, 'position');
+  }
+  assert.equal(missed, 0);
 });
