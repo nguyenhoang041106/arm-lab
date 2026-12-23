@@ -1,0 +1,22 @@
+{
+  "name": "arm-lab",
+  "version": "0.1.0",
+  "description": "3D browser playground for a 6-axis robot arm: kinematics, singularities, trajectories, collisions, teach pendant",
+  "type": "module",
+  "private": true,
+  "author": "Nguyễn Hoàng",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test \"test/*.test.js\"",
+    "e2e": "node test/e2e/run.mjs",
+    "build": "node tools/build-single.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "three": "^0.188.0"
+  }
+}
