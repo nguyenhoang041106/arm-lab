@@ -76,9 +76,11 @@
         <div class="row">
           <button id="moveJoint" class="primary" disabled>Move joints (MoveJ)</button>
           <button id="moveLine">Straight line (MoveL)</button>
+          <button id="moveAuto">Find a way round</button>
           <button id="stopMove">Stop</button>
         </div>
-        <p class="hint">MoveJ goes to the selected solution. MoveL drives the tool along a straight line to the target.</p>
+        <p class="hint">MoveJ goes to the selected solution. MoveL drives the tool along a straight line to the target.
+          Find a way round searches for a path that avoids collisions.</p>
       </section>
 
       <section class="tab" id="tab-program" hidden>
@@ -113,6 +115,7 @@
         <div class="row" id="inserts">
           <button data-insert="MOVEJ">MOVEJ</button>
           <button data-insert="MOVEL">MOVEL</button>
+          <button data-insert="MOVEAUTO">MOVEAUTO</button>
           <button data-insert="GRIP">GRIP</button>
           <button data-insert="RELEASE">RELEASE</button>
           <button data-insert="WAIT">WAIT</button>

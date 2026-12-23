@@ -87,6 +87,18 @@ const CHECKS = {
     assert.match(await text(page, '#message'), /Move blocked: .*barrier/);
     assert.deepEqual(await q(page), before);
   },
+  async 'find a way round reaches the far side of the barrier'(page) {
+    await tab(page, 'target');
+    await setTarget(page, [380, -220, 100, 180, 0, 0]);
+    await page.click('#moveJoint');
+    await idle(page);
+    await setTarget(page, [380, 220, 100, 180, 0, 0]);
+    await page.click('#moveAuto');
+    await idle(page);
+    assert.match(await text(page, '#pose'), /Y\s+220\.0 mm/);
+    await tab(page, 'plan');
+    assert.match(await text(page, '#planSummary'), /Path around obstacles/);
+  },
   async 'a straight-line move is planned and plotted'(page) {
     await tab(page, 'target');
     await setTarget(page, [350, -100, 300, 180, 0, 0]);

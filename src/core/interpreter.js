@@ -6,6 +6,7 @@ import { chooseSolution, ikAnalytic } from './ik.js';
 import { whyUnreachable } from './jog.js';
 import { planJoint, planLinear } from './trajectory.js';
 import { checkTrajectory } from './collision.js';
+import { planAround } from './rrt.js';
 import { findGrasp, release } from './gripper.js';
 import { cloneWorld, GRIPPER } from './world.js';
 
@@ -20,11 +21,15 @@ function plan(instruction, points, state, robot) {
   const point = points[instruction.point];
   const target = { R: point.pose.R, p: add(point.pose.p, [0, 0, instruction.up]) };
   if (instruction.op === 'MOVEL') return planLinear(state.q, target, options);
-  if (!instruction.up) return planJoint(state.q, point.q, options);
-  const solutions = ikAnalytic(target, { seed: point.q, robot });
-  const best = chooseSolution(solutions, point.q);
-  if (!best) return { error: `${whyUnreachable(solutions, robot)} above "${instruction.point}"` };
-  return planJoint(state.q, best.q, options);
+  let goal = point.q;
+  if (instruction.up) {
+    const solutions = ikAnalytic(target, { seed: point.q, robot });
+    const best = chooseSolution(solutions, point.q);
+    if (!best) return { error: `${whyUnreachable(solutions, robot)} above "${instruction.point}"` };
+    goal = best.q;
+  }
+  if (instruction.op === 'MOVEJ') return planJoint(state.q, goal, options);
+  return planAround(state.q, goal, state.world, { ...options, opening: state.opening });
 }
 
 /**

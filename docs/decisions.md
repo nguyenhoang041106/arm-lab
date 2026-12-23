@@ -85,3 +85,10 @@ acceleration 3 m/s^2 for straight-line moves, the gripper geometry.
   gripper within 5 degrees of straight down and the fingers within 10 degrees of
   square to the part. No contact forces or friction are simulated.
 - A released part falls straight down and lands level. It does not tumble.
+
+## Automatic planning
+
+RRT-Connect in joint space, then shortcutting. It was chosen over an optimising
+planner because it is short enough to explain and finds the barrier detour in
+tens of milliseconds. Its paths are free of collisions but not the shortest, and
+the arm stops briefly at each corner. A fixed random seed makes runs repeatable.

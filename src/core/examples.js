@@ -43,6 +43,18 @@ ${transfer('PICK_B', 'PLACE_2', 40)}
 ${transfer('PICK_C', 'PLACE_2', 80)}
 HOME
 `,
+  'Find a way round': `# MOVEAUTO searches for a free path, so no via points are needed.
+SPEED 60
+MOVEJ PICK_A UP 40
+MOVEL PICK_A
+GRIP
+MOVEL PICK_A UP 40
+MOVEAUTO PLACE_2 UP 40
+MOVEL PLACE_2
+RELEASE
+MOVEL PLACE_2 UP 40
+MOVEAUTO PICK_B UP 40
+`,
   'Barrier mistake': `# This one is refused: the straight line goes through the barrier.
 MOVEJ PICK_A UP 40
 MOVEL PLACE_2 UP 40

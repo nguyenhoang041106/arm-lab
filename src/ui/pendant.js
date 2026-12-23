@@ -240,7 +240,7 @@ export function initPendant({ scene, player, state, setQ, say, move, interrupt, 
   $$('[data-insert]').forEach((button) => button.addEventListener('click', () => {
     const op = button.dataset.insert;
     let line = op;
-    if (op === 'MOVEJ' || op === 'MOVEL') {
+    if (op.startsWith('MOVE')) {
       const name = $('#insertPoint').value;
       if (!name) return say('Teach a point first.');
       const up = Number($('#insertUp').value);

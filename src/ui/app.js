@@ -7,6 +7,7 @@ import { LIMITS, singularity } from '../core/singularity.js';
 import { planJoint, planLinear } from '../core/trajectory.js';
 import { armShapes, checkTrajectory, collisions, GROUPS, heldBox } from '../core/collision.js';
 import { createWorld } from '../core/world.js';
+import { planAround } from '../core/rrt.js';
 import { $, $$, el } from './dom.js';
 import { Scene } from './scene.js';
 import { Player } from './player.js';
@@ -141,7 +142,7 @@ function renderSolutions() {
   const chosen = solutions[selected];
   const moved = chosen && chosen.q.some((v, i) => Math.abs(v - state.q[i]) > 0.5 * DEG);
   scene.setGhost($('#tab-target').hidden || !moved ? null : chosen.q, state.opening);
-  $('#moveJoint').disabled = !chosen?.withinLimits;
+  $('#moveJoint').disabled = $('#moveAuto').disabled = !chosen?.withinLimits;
 }
 function leaveTarget() {
   $('#dragMove').checked = $('#dragTurn').checked = false;
@@ -166,6 +167,11 @@ $('#moveJoint').addEventListener('click', () => {
   if (solutions[selected]) move(planJoint(state.q, solutions[selected].q, { speed: speed() }));
 });
 $('#moveLine').addEventListener('click', () => move(planLinear(state.q, targetPose, { speed: speed() })));
+$('#moveAuto').addEventListener('click', () => {
+  const goal = solutions[selected];
+  if (!goal?.withinLimits) return say('Select a solution that is within the joint limits.');
+  move(planAround(state.q, goal.q, state.world, { opening: state.opening, speed: speed() }));
+});
 $('#stopMove').addEventListener('click', () => player.stop());
 $('#speed').addEventListener('input', () => ($('#speedValue').textContent = `${$('#speed').value} %`));
 $('#barrier').addEventListener('change', () => {
@@ -227,7 +233,11 @@ function showPlan(trajectory) {
   const samples = times.map((t) => trajectory.sample(t));
   const share = ROBOT.vmax.map((v, j) => samples.map((s) => (100 * s.qd[j]) / v));
   const angle = ROBOT.vmax.map((_, j) => samples.map((s) => s.q[j] / DEG));
-  const kind = trajectory.type === 'joint' ? 'Joint move' : 'Straight line';
+  const kind = {
+    joint: 'Joint move',
+    linear: 'Straight line',
+    path: `Path around obstacles in ${trajectory.legs?.length} joint move(s)`,
+  }[trajectory.type];
   summary.replaceChildren(
     el('p', {}, `${kind}, ${trajectory.duration.toFixed(2)} s. `
       + (trajectory.limitedBy ? `Longest-active limit: ${trajectory.limitedBy}.` : '')),

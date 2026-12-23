@@ -3,6 +3,7 @@
 //   SPEED 50               speed override in percent
 //   MOVEJ name [UP mm]     joint move to a taught point, or above it
 //   MOVEL name [UP mm]     straight-line move
+//   MOVEAUTO name [UP mm]  joint move that finds its own way around obstacles
 //   HOME                   joint move to the home position
 //   GRIP                   close on the part between the fingers
 //   RELEASE                open the gripper
@@ -14,7 +15,7 @@ export const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,23}$/;
 
 const FORMS = {
   SPEED: 'SPEED percent', MOVEJ: 'MOVEJ name [UP mm]', MOVEL: 'MOVEL name [UP mm]',
-  HOME: 'HOME', GRIP: 'GRIP', RELEASE: 'RELEASE', WAIT: 'WAIT seconds',
+  MOVEAUTO: 'MOVEAUTO name [UP mm]', HOME: 'HOME', GRIP: 'GRIP', RELEASE: 'RELEASE', WAIT: 'WAIT seconds',
   REPEAT: 'REPEAT times', END: 'END',
 };
 
@@ -28,7 +29,7 @@ function parseLine(words, points) {
       ? { value } : { error: `${what} must be between ${min} and ${max}` };
   };
   if (!FORMS[op]) return { error: `unknown instruction "${words[0]}"` };
-  if (op === 'MOVEJ' || op === 'MOVEL') {
+  if (op === 'MOVEJ' || op === 'MOVEL' || op === 'MOVEAUTO') {
     if (args.length !== 1 && args.length !== 3) return bad();
     if (!Object.hasOwn(points, args[0])) return { error: `no taught point called "${args[0]}"` };
     let up = 0;

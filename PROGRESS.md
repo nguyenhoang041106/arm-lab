@@ -8,3 +8,7 @@
 | 4. Teach pendant, pick and place | Done: language, gripper, run/step/stop, taught points, save and load; 22 browser checks |
 | 5. Docs and further features | Not started |
 | 6. Independent review and final checks | Not started |
+
+## Improvements after the core
+
+- MOVEAUTO: RRT-Connect planner for moves around obstacles (program instruction and button).

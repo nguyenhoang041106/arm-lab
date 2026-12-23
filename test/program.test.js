@@ -60,6 +60,18 @@ test('the tower example stacks the parts', () => {
   assertClose(where(result.world, 'C'), [0.38, 0.22, 0.10], 1e-6);
 });
 
+test('MOVEAUTO carries a part round the barrier without touching it', () => {
+  const result = run('Find a way round');
+  assert.equal(result.error, null);
+  assertClose(where(result.world, 'A'), [0.38, 0.22, 0.02], 1e-6);
+  for (const segment of result.segments) {
+    for (let t = 0; t <= segment.duration; t += 0.005) {
+      const { q, opening } = segment.sample(t);
+      assert.deepEqual(collisions(q, segment.world, { opening }), [], `line ${segment.line} at ${t.toFixed(2)} s`);
+    }
+  }
+});
+
 test('the barrier example is refused at the offending line', () => {
   const result = run('Barrier mistake');
   assert.equal(result.error.line, 3);
