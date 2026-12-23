@@ -9,11 +9,15 @@ import { planJoint } from '../core/trajectory.js';
 import { $, $$, el } from './dom.js';
 
 const STORE = 'arm-lab-program-v1';
+// What a saved program may hold. The editor keeps to the same limits, so that
+// nothing can be saved that would be refused on reload.
+const MAX_POINTS = 200;
+const MAX_PROGRAM = 20000;
 
 /** Accept only well-formed points from storage or a file. */
 export function readPoints(list) {
   const points = {};
-  if (!Array.isArray(list) || list.length > 200) return null;
+  if (!Array.isArray(list) || list.length > MAX_POINTS) return null;
   for (const item of list) {
     const ok = item && NAME.test(item.name) && Array.isArray(item.q) && item.q.length === 6
       && item.q.every((v, i) => Number.isFinite(v)
@@ -41,7 +45,7 @@ export function initPendant({ scene, player, state, setQ, say, move, interrupt, 
   }
   function restore(data) {
     const loaded = readPoints(data?.points);
-    if (!loaded || typeof data.program !== 'string' || data.program.length > 20000) return false;
+    if (!loaded || typeof data.program !== 'string' || data.program.length > MAX_PROGRAM) return false;
     points = loaded;
     editor.value = data.program;
     return true;
@@ -63,7 +67,7 @@ export function initPendant({ scene, player, state, setQ, say, move, interrupt, 
     if (marked) $('#listing').scrollTop = marked.offsetTop - $('#listing').offsetTop - 60;
   }
   function forget() {
-    if (running || session) status('Ready.');
+    if (running || session) status('Program stopped. Run starts again from line 1.');
     session = null;
     running = false;
     listing();
@@ -143,12 +147,15 @@ export function initPendant({ scene, player, state, setQ, say, move, interrupt, 
 
   $('#run').addEventListener('click', () => run(false));
   $('#step').addEventListener('click', () => run(true));
+  // Stops whatever is moving, including a "Go" move, and drops a paused program.
   $('#stopProgram').addEventListener('click', () => {
-    if (running) player.stop();
-    else forget();
+    const wasRunning = running;
+    player.stop();
+    if (!wasRunning) forget();
   });
   $('#check').addEventListener('click', () => {
     if (running) return;
+    if (session) return status('A program is paused. Stop it before checking.', true);
     const checked = prepare();
     if (!checked) return;
     const seconds = checked.result.segments.reduce((sum, s) => sum + s.duration, 0);
@@ -206,11 +213,16 @@ export function initPendant({ scene, player, state, setQ, say, move, interrupt, 
     if (names.includes(chosen)) $('#insertPoint').value = chosen;
   }
   function changed() {
+    const interrupted = running || session;
     session = null;
     if (running) player.stop();
     running = false;
     listing();
     save();
+    if (!interrupted) return;
+    scene.setPath([]);
+    const next = state.world.held ? 'Release the part or reset the cell before running again.' : 'Run starts again from line 1.';
+    status(`Stopped: the program or its points changed. ${next}`);
   }
   function setPoint(name) {
     points[name] = teach(state.q);
@@ -232,6 +244,7 @@ export function initPendant({ scene, player, state, setQ, say, move, interrupt, 
     }
     if (!NAME.test(name)) return say('A point name starts with a letter and uses letters, digits or _.');
     if (Object.hasOwn(points, name)) return say(`${name} already exists. Use Re-teach to overwrite it.`);
+    if (Object.keys(points).length >= MAX_POINTS) return say(`There is room for ${MAX_POINTS} points. Delete one first.`);
     $('#pointName').value = '';
     setPoint(name);
   });
@@ -248,19 +261,28 @@ export function initPendant({ scene, player, state, setQ, say, move, interrupt, 
     }
     if (op === 'WAIT') line = 'WAIT 1';
     const text = editor.value.replace(/\n*$/, '');
-    editor.value = `${text}${text ? '\n' : ''}${line}\n`;
+    const longer = `${text}${text ? '\n' : ''}${line}\n`;
+    if (longer.length > MAX_PROGRAM) return say('The program is full.');
+    editor.value = longer;
     editor.scrollTop = editor.scrollHeight;
     changed();
   }));
+  editor.maxLength = MAX_PROGRAM;
   editor.addEventListener('input', changed);
   for (const name of Object.keys(PROGRAMS)) $('#example').append(el('option', { value: name }, name));
   $('#loadExample').addEventListener('click', () => {
     const name = $('#example').value;
-    points = { ...points, ...defaultPoints() };
+    // Add the example's points where missing, but never overwrite taught ones.
+    const fresh = defaultPoints();
+    const kept = Object.keys(fresh).filter((n) => Object.hasOwn(points, n)
+      && points[n].q.some((v, i) => Math.abs(v - fresh[n].q[i]) > 1e-9));
+    points = { ...fresh, ...points };
     editor.value = PROGRAMS[name];
     changed();
     renderPoints();
-    status(`Loaded "${name}".`);
+    status(kept.length
+      ? `Loaded "${name}" and kept your ${kept.join(', ')}. Delete a point and load again for the example's own.`
+      : `Loaded "${name}".`);
   });
 
   // ------------------------------------------------------------- files

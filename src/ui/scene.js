@@ -38,18 +38,18 @@ class ArmMesh {
     };
     const cyl = (r, r2 = r) => new THREE.CylinderGeometry(r2, r, 1, 28);
     const ball = (r) => new THREE.SphereGeometry(r, 24, 16);
-    make('base', cyl(0.092, 0.075), this.dark);
+    make('base', cyl(0.082, 0.075), this.dark);
     make('column', cyl(0.062), this.body);
-    make('shoulder', cyl(0.070), this.dark);
+    make('shoulder', cyl(0.060), this.dark);
     make('upper', cyl(0.050, 0.044), this.body);
-    make('elbow', cyl(0.056), this.dark);
+    make('elbow', cyl(0.048), this.dark);
     make('offset', cyl(0.047), this.body);
-    make('elbowBall', ball(0.048), this.body);
+    make('elbowBall', ball(0.045), this.body);
     make('forearm', cyl(0.045, 0.032), this.body);
-    make('wrist', cyl(0.036), this.dark);
+    make('wrist', cyl(0.031), this.dark);
     make('hand', cyl(0.030), this.body);
     make('wristBall', ball(0.033), this.body);
-    make('flange', cyl(0.033), this.dark);
+    make('flange', cyl(0.027), this.dark);
     // Gripper, built in the flange frame (Z out of the flange).
     this.gripper = new THREE.Group();
     this.group.add(this.gripper);
@@ -90,9 +90,9 @@ class ArmMesh {
     const along = (p, axis, k) => p.map((v, i) => v + axis[i] * k);
     this.span('base', [0, 0, 0], [0, 0, 0.11]);
     this.span('column', [0, 0, 0.11], P[1]);
-    this.drum('shoulder', P[1], z(1), 0.165);
+    this.drum('shoulder', P[1], z(1), 0.150);
     this.span('upper', P[1], P[2]);
-    this.drum('elbow', P[2], z(2), 0.135);
+    this.drum('elbow', P[2], z(2), 0.115);
     this.span('offset', P[2], P[3]);
     this.parts.elbowBall.position.copy(V(P[3]));
     this.span('forearm', P[3], P[4]);

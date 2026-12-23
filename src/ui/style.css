@@ -31,7 +31,9 @@ h2:first-child { margin-top: 4px; }
   background: #0f1216cc; padding: 6px 8px; border-radius: 6px; }
 #panel { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; min-height: 0;
   padding: 0 14px 24px; }
-#tabs { display: flex; gap: 2px; position: sticky; top: 0; background: var(--panel); padding: 10px 0 8px; z-index: 2; }
+/* The tabs and any message stay in view while the panel scrolls. */
+#bar { position: sticky; top: 0; background: var(--panel); z-index: 2; }
+#tabs { display: flex; gap: 2px; padding: 10px 0 8px; }
 #tabs button { flex: 1; }
 #tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #16100a; font-weight: 600; }
 button, select, input, textarea { font: inherit; color: inherit; background: var(--raise);

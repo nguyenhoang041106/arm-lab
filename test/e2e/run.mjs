@@ -182,6 +182,123 @@ const CHECKS = {
     assert.equal(seen[2], 12);
     assert.equal(await page.locator('#dh tr').count(), 7);
   },
+  async 'the drawn arm stays inside its collision shapes'(page) {
+    const worst = await page.evaluate(async () => {
+      const { armShapes, GROUPS } = await import(new URL('src/core/collision.js', location.href));
+      const { scene, state, setQ } = window.armLab;
+      setQ([0.4, 0.3, -0.5, 0.7, 0.9, -0.6]);
+      scene.scene.updateMatrixWorld(true);
+      const shapes = armShapes(state.q, state.opening);
+      const outside = (p, s) => {
+        if (s.a) {
+          const d = s.b.map((v, i) => v - s.a[i]);
+          const t = Math.max(0, Math.min(1, d.reduce((sum, v, i) => sum + v * (p[i] - s.a[i]), 0)
+            / (d.reduce((sum, v) => sum + v * v, 0) || 1)));
+          return Math.hypot(...p.map((v, i) => v - s.a[i] - d[i] * t)) - s.r;
+        }
+        const local = [0, 1, 2].map((c) => [0, 1, 2].reduce((sum, r) => sum + s.R[3 * r + c] * (p[r] - s.c[r]), 0));
+        return Math.hypot(...local.map((v, i) => Math.max(0, Math.abs(v) - s.h[i])));
+      };
+      const result = {};
+      for (const [group, names] of Object.entries(GROUPS)) {
+        for (const name of names) {
+          const mesh = scene.arm.parts[name];
+          const position = mesh.geometry.attributes.position;
+          const point = mesh.position.clone();
+          let far = 0;
+          for (let i = 0; i < position.count; i++) {
+            point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+            const near = Math.min(...shapes.filter((s) => s.link === group).map((s) => outside(point.toArray(), s)));
+            far = Math.max(far, near);
+          }
+          if (far > 0.001) result[name] = `${(1000 * far).toFixed(1)} mm`;
+        }
+      }
+      return result;
+    });
+    assert.deepEqual(worst, {});
+  },
+  async 'a move that would hit something after backing out of contact does not run'(page) {
+    await tab(page, 'program');
+    await page.click('#points li:has-text("PICK_A") button:has-text("Go")');
+    await idle(page);
+    await tab(page, 'jog');
+    await page.click('#jogPad button:has-text("Z−")');
+    assert.match(await text(page, '#chips'), /collision/);
+    const before = await q(page);
+    await tab(page, 'program');
+    await page.click('#points li:has-text("PLACE_2") button:has-text("Go")');
+    assert.match(await text(page, '#message'), /Move blocked/);
+    await page.waitForTimeout(300);
+    assert.deepEqual(await q(page), before);
+  },
+  async 'an error message is on screen wherever the panel is scrolled'(page) {
+    await tab(page, 'program');
+    await page.fill('#pointName', 'PICK_A');
+    await page.click('#teach');
+    const seen = await page.evaluate(() => {
+      const box = document.querySelector('#message').getBoundingClientRect();
+      const panel = document.querySelector('#panel').getBoundingClientRect();
+      return box.height > 0 && box.top >= panel.top && box.bottom <= panel.bottom;
+    });
+    assert.ok(seen);
+  },
+  async 'editing during a run says the program stopped'(page) {
+    await tab(page, 'program');
+    await page.click('#run');
+    await page.waitForTimeout(500);
+    await page.fill('#program', 'HOME\n');
+    assert.match(await text(page, '#programStatus'), /^Stopped/);
+    await page.fill('#program', 'MOVEJ PICK_A UP 200\nMOVEJ PICK_B UP 200\n');
+    await page.click('#step');
+    await statusStarts(page, 'Paused after line 1');
+    await page.click('#points li:has-text("PICK_C") button:has-text("✕")');
+    assert.match(await text(page, '#programStatus'), /^Stopped/);
+  },
+  async 'Stop on the program tab stops a Go move'(page) {
+    await tab(page, 'program');
+    await page.click('#points li:has-text("PICK_B") button:has-text("Go")');
+    await page.waitForTimeout(200);
+    await page.click('#stopProgram');
+    const stopped = await q(page);
+    await page.waitForTimeout(400);
+    assert.deepEqual(await q(page), stopped);
+    assert.equal(await page.evaluate(() => window.armLab.player.busy), false);
+  },
+  async 'Check leaves a paused program where it is'(page) {
+    await tab(page, 'program');
+    await page.fill('#program', 'MOVEJ PICK_A UP 200\nMOVEL PICK_A\nGRIP\nMOVEL PICK_A UP 200');
+    await page.click('#step');
+    await statusStarts(page, 'Paused after line 1');
+    await page.click('#check');
+    assert.match(await text(page, '#programStatus'), /paused.*Stop it before checking/i);
+    for (const line of [2, 3]) {
+      await page.click('#step');
+      await statusStarts(page, `Paused after line ${line}`);
+    }
+    await page.click('#step');
+    await statusStarts(page, 'Finished');
+    assert.equal(await page.evaluate(() => window.armLab.state.world.held.id), 'A');
+  },
+  async 'loading an example keeps a re-taught point'(page) {
+    await tab(page, 'program');
+    await page.click('#points li:has-text("PICK_A") button:has-text("Re-teach")');
+    const taught = await text(page, '#points li:has-text("PICK_A") small');
+    await page.click('#loadExample');
+    assert.equal(await text(page, '#points li:has-text("PICK_A") small'), taught);
+    assert.match(await text(page, '#programStatus'), /kept your PICK_A/);
+    await page.evaluate(() => localStorage.clear());
+  },
+  async 'a joint box shows the angle the joint really has'(page) {
+    const box = '[aria-label="Joint 1 degrees"]';
+    await page.fill(box, '999');
+    await page.press(box, 'Enter');
+    assert.equal(await page.inputValue(box), '165.0');
+    await page.fill(box, '');
+    await page.press(box, 'Enter');
+    assert.equal(await page.inputValue(box), '165.0');
+    assert.equal(Math.round((await q(page))[0]), 165);
+  },
   async 'the program can be exported and imported'(page) {
     await tab(page, 'program');
     await page.fill('#program', 'HOME\nWAIT 2\n');

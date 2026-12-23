@@ -60,7 +60,10 @@ const jointRows = ROBOT.limits.map((limit, i) => {
     setQ(q);
   };
   slider.addEventListener('input', () => set(slider.value));
-  number.addEventListener('change', () => set(number.value));
+  number.addEventListener('change', () => {
+    if (number.value !== '') set(number.value);
+    number.value = deg(state.q[i]); // show the angle after limits, or the old one
+  });
   $('#joints').append(
     el('div', { class: 'joint' },
       el('strong', {}, `J${i + 1}`), slider, number,
@@ -205,22 +208,20 @@ async function move(trajectory) {
     return false;
   }
   showPlan(trajectory);
-  const contact = checkTrajectory(trajectory, state.world, { opening: state.opening });
+  // A move that starts in contact may back out of it, but nothing more.
+  const touching = collisions(state.q, state.world, { opening: state.opening });
+  const contact = checkTrajectory(trajectory, state.world, { opening: state.opening, ignoreStart: true });
   if (contact) {
-    const where = contact.t === 0 ? 'the arm is already in contact' : `at ${contact.t.toFixed(2)} s`;
-    say(`Move blocked: ${contact.hits.map((h) => h.text).join(', ')} (${where}).`);
+    say(`Move blocked: ${contact.hits.map((h) => h.text).join(', ')} at ${contact.t.toFixed(2)} s.`);
     if (trajectory.duration) {
       scene.setPath(toolPath(trajectory), 0xff5c52);
       scene.setGhost(contact.q, state.opening);
     }
-    // Still allow a move that starts in contact and ends free, so the arm can back out.
-    const endFree = !collisions(trajectory.sample(trajectory.duration).q, state.world, { opening: state.opening }).length;
-    if (!(contact.t === 0 && endFree)) return false;
-  } else {
-    say(null);
-    scene.setGhost(null);
-    scene.setPath(toolPath(trajectory));
+    return false;
   }
+  say(touching.length ? `Backing out: the arm started in contact (${touching[0].text}).` : null, 'info');
+  scene.setGhost(null);
+  scene.setPath(toolPath(trajectory));
   return player.play(trajectory.duration, (t) => setQ(trajectory.sample(t).q));
 }
 
