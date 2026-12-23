@@ -136,6 +136,24 @@ export function planLinear(from, target, { speed = 1, robot = ROBOT } = {}) {
     d1.push(slope);
   }
 
+  // The motion between grid points is a cubic (see sample), which can poke past
+  // a limit that both of its ends respect.
+  for (let i = 0; i + 1 < s.length; i++) {
+    const ds = s[i + 1] - s[i];
+    for (let j = 0; j < 6; j++) {
+      const [lo, hi] = robot.limits[j];
+      const [a, b] = [q[i][j], q[i + 1][j]];
+      const [da, db] = [ds * d1[i][j], ds * d1[i + 1][j]];
+      // A cubic strays from its ends by at most this much.
+      const bulge = (Math.abs(da) + Math.abs(db)) / 4;
+      if (Math.min(a, b) - bulge >= lo && Math.max(a, b) + bulge <= hi) continue;
+      const [min, max] = cubicRange(a, da, b, db);
+      if (min < lo - 1e-9 || max > hi + 1e-9) {
+        return { type: 'linear', error: `joint limit on J${j + 1} at ${Math.round(s[i + 1] * 100)} % of the line` };
+      }
+    }
+  }
+
   // q''(s), by differencing q' along itself.
   const d2 = q.map((point, i) => {
     const h = 1e-6 / Math.max(1, ...d1[i].map(Math.abs));
@@ -242,6 +260,22 @@ export function planLinear(from, target, { speed = 1, robot = ROBOT } = {}) {
       };
     },
   };
+}
+
+/** Smallest and largest value on 0..1 of the cubic with these end values and slopes. */
+function cubicRange(a, da, b, db) {
+  const c3 = 2 * a + da - 2 * b + db, c2 = -3 * a - 2 * da + 3 * b - db;
+  const values = [a, b];
+  // Roots of the derivative 3 c3 f^2 + 2 c2 f + da.
+  const roots = [];
+  if (Math.abs(c3) < 1e-14) {
+    if (c2) roots.push(-da / (2 * c2));
+  } else {
+    const inner = c2 * c2 - 3 * c3 * da;
+    if (inner >= 0) roots.push((-c2 + Math.sqrt(inner)) / (3 * c3), (-c2 - Math.sqrt(inner)) / (3 * c3));
+  }
+  for (const f of roots) if (f > 0 && f < 1) values.push(((c3 * f + c2) * f + da) * f + a);
+  return [Math.min(...values), Math.max(...values)];
 }
 
 /** Which limit held the motion back for the longest time, and how often any did. */

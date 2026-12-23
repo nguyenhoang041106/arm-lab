@@ -179,3 +179,16 @@ test('a line that runs into a joint limit says so, not that there is a singulari
   const from = chooseSolution(ikAnalytic(pose(0.3, -0.4, 0.3, Math.PI), { seed: HOME }), HOME).q;
   assert.match(planLinear(from, pose(0.3, 0.4, 0.3, 0)).error ?? '', /joint limit on J6 at 9[45] %/);
 });
+
+test('a line that only grazes a joint limit between grid points is refused', () => {
+  const from = [-2.0347631326461078, 1.6812681594352288, 1.0484456333353394, -1.5602253665786394, -0.5618573671345837, -6.944405419718651];
+  const t = planLinear(from, {
+    p: [0.2448561623589558, 0.07919547735099389, 0.05440565436142332],
+    R: [0.5784990408602437, 0.14719641677112094, 0.8022917640194996, -0.25623257574558966, -0.9009991499516699, 0.3500648495824008, 0.7743924888908457, -0.4080854649164938, -0.4835106270531504],
+  });
+  if (t.error) return assert.match(t.error, /joint limit on J5/);
+  for (let i = 0; i <= 20000; i++) {
+    t.sample((t.duration * i) / 20000).q.forEach((v, j) =>
+      assert.ok(v >= ROBOT.limits[j][0] - 1e-9 && v <= ROBOT.limits[j][1] + 1e-9, `J${j + 1} at ${i}`));
+  }
+});
