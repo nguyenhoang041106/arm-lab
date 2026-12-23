@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arm Lab: 6-axis robot playground</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="src/ui/style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+</head>
+<body>
+  <main>
+    <section id="stage" aria-label="3D view">
+      <div id="viewport"></div>
+      <header class="overlay top-left">
+        <h1>Arm Lab</h1>
+        <div id="chips" role="status"></div>
+      </header>
+      <div class="overlay top-right" role="group" aria-label="Camera">
+        <button data-view="iso">3D</button>
+        <button data-view="front">Front</button>
+        <button data-view="side">Side</button>
+        <button data-view="top">Top</button>
+      </div>
+      <div class="overlay bottom-left">
+        <output id="pose"></output>
+        <label class="check"><input type="checkbox" id="showShapes"> collision shapes</label>
+      </div>
+    </section>
+
+    <aside id="panel">
+      <nav id="tabs" role="tablist">
+        <button role="tab" data-tab="jog" aria-selected="true">Jog</button>
+        <button role="tab" data-tab="target" aria-selected="false">Target</button>
+        <button role="tab" data-tab="safety" aria-selected="false">Safety</button>
+      </nav>
+      <p id="message" role="alert" hidden></p>
+
+      <section class="tab" id="tab-jog">
+        <h2>Joints <small>forward kinematics</small></h2>
+        <div id="joints"></div>
+        <div class="row">
+          <button id="goHome">Home</button>
+          <button id="goZero">Zero pose</button>
+        </div>
+        <h2>Tool <small>jog through inverse kinematics</small></h2>
+        <div class="row">
+          <label>Frame <select id="jogFrame"><option value="base">Base</option><option value="tool">Tool</option></select></label>
+          <label>Step <select id="jogStep">
+            <option value="1">1 mm / 1°</option>
+            <option value="10" selected>10 mm / 5°</option>
+            <option value="50">50 mm / 15°</option>
+          </select></label>
+        </div>
+        <div id="jogPad"></div>
+      </section>
+
+      <section class="tab" id="tab-target" hidden>
+        <h2>Tool target <small>inverse kinematics</small></h2>
+        <div class="grid3" id="targetInputs"></div>
+        <div class="row">
+          <button id="fromCurrent">Copy current pose</button>
+          <label class="check"><input type="checkbox" id="dragMove"> drag in 3D</label>
+          <label class="check"><input type="checkbox" id="dragTurn"> rotate in 3D</label>
+        </div>
+        <p class="hint">Every joint solution for this pose. Select one to preview it in blue.</p>
+        <ol id="solutions"></ol>
+        <div class="row"><button id="applySolution" class="primary" disabled>Move to selected</button></div>
+      </section>
+
+      <section class="tab" id="tab-safety" hidden>
+        <h2>Singularities</h2>
+        <div id="meters"></div>
+        <p class="hint" id="singularityHint"></p>
+        <h2>Denavit-Hartenberg table</h2>
+        <table id="dh"></table>
+      </section>
+    </aside>
+  </main>
+  <script type="module" src="src/ui/app.js"></script>
+</body>
+</html>
