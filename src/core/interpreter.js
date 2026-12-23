@@ -33,8 +33,8 @@ function plan(instruction, points, state, robot) {
  * `world` is the cell while that segment runs. `after` on the last segment of
  * a grip or release is the cell once it has finished.
  */
-export function compile(instructions, points, { q, world, opening = GRIPPER.open, robot = ROBOT }) {
-  const state = { q: [...q], world: cloneWorld(world), opening, speed: 1 };
+export function compile(instructions, points, { q, world, opening = GRIPPER.open, override = 1, robot = ROBOT }) {
+  const state = { q: [...q], world: cloneWorld(world), opening, speed: override };
   const segments = [];
   const notes = [];
   const done = (error) => ({ segments, error, notes, world: state.world, q: state.q, opening: state.opening });
@@ -43,7 +43,7 @@ export function compile(instructions, points, { q, world, opening = GRIPPER.open
     const { op, line } = instruction;
     const fail = (message) => done({ line, message });
     if (op === 'SPEED') {
-      state.speed = instruction.value / 100;
+      state.speed = (override * instruction.value) / 100;
       continue;
     }
     if (op === 'WAIT') {

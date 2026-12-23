@@ -11,8 +11,10 @@ import { $, $$, el } from './dom.js';
 import { Scene } from './scene.js';
 import { Player } from './player.js';
 import { legend, lineChart } from './plot.js';
+import { initPendant } from './pendant.js';
 
 const scene = new Scene($('#viewport'));
+let pendant = null;
 const player = new Player();
 const state = { q: [...HOME], opening: 0.06, world: createWorld() };
 const speed = () => Number($('#speed').value) / 100;
@@ -179,6 +181,7 @@ $('#showShapes').addEventListener('change', () => setQ(state.q));
 function interrupt() {
   player.stop();
   scene.setPath([]);
+  pendant?.forget();
 }
 
 const toolPath = (trajectory, count = 160) =>
@@ -317,7 +320,8 @@ function setQ(q) {
   updateReadouts();
 }
 
+pendant = initPendant({ scene, player, state, setQ, say, move, interrupt, speed });
 scene.setCell(state.world);
 showTarget(fk(HOME).tcp, { fill: true });
 setQ(state.q);
-window.armLab = { scene, state, setQ, player };
+window.armLab = { scene, state, setQ, player, pendant };

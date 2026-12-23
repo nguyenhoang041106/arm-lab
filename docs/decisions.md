@@ -72,3 +72,16 @@ acceleration 3 m/s^2 for straight-line moves, the gripper geometry.
   samples. A blocked move does not start.
 - Jogging and sliders are not blocked: they show the collision, as a way to
   explore. A planned move that begins in contact may run if it ends clear.
+
+## Teach pendant
+
+- A line-based text language rather than drag-and-drop blocks: it is close to
+  what real pendants show and easy to test.
+- A program is compiled in full before it runs: parsed, planned, simulated and
+  collision-checked. An error names the line and nothing moves.
+- A taught point stores the joint values, so MOVEJ returns to the exact
+  configuration it was taught in. MOVEL and UP use the tool pose.
+- GRIP succeeds only with the grip point within 8 mm of a part's centre, the
+  gripper within 5 degrees of straight down and the fingers within 10 degrees of
+  square to the part. No contact forces or friction are simulated.
+- A released part falls straight down and lands level. It does not tumble.

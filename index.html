@@ -32,6 +32,7 @@
       <nav id="tabs" role="tablist">
         <button role="tab" data-tab="jog" aria-selected="true">Jog</button>
         <button role="tab" data-tab="target" aria-selected="false">Target</button>
+        <button role="tab" data-tab="program" aria-selected="false">Program</button>
         <button role="tab" data-tab="plan" aria-selected="false">Plan</button>
         <button role="tab" data-tab="safety" aria-selected="false">Safety</button>
       </nav>
@@ -54,6 +55,12 @@
           </select></label>
         </div>
         <div id="jogPad"></div>
+        <h2>Gripper</h2>
+        <div class="row">
+          <button id="grip">Grip</button>
+          <button id="release">Release</button>
+          <button id="resetCell">Reset cell</button>
+        </div>
       </section>
 
       <section class="tab" id="tab-target" hidden>
@@ -72,6 +79,52 @@
           <button id="stopMove">Stop</button>
         </div>
         <p class="hint">MoveJ goes to the selected solution. MoveL drives the tool along a straight line to the target.</p>
+      </section>
+
+      <section class="tab" id="tab-program" hidden>
+        <h2>Program <small>checked in full before anything moves</small></h2>
+        <div class="row">
+          <label>Example <select id="example"></select></label>
+          <button id="loadExample">Load</button>
+        </div>
+        <textarea id="program" rows="10" spellcheck="false" autocapitalize="off" aria-label="Program"></textarea>
+        <div class="row">
+          <button id="run" class="primary">Run</button>
+          <button id="step">Step</button>
+          <button id="stopProgram">Stop</button>
+          <button id="check">Check</button>
+          <button id="resetCell2">Reset cell</button>
+        </div>
+        <p id="programStatus" role="status" class="hint">Ready.</p>
+        <ol id="listing"></ol>
+
+        <h2>Taught points</h2>
+        <div class="row">
+          <input type="text" id="pointName" placeholder="name" maxlength="24" size="10" aria-label="New point name">
+          <button id="teach">Teach current pose</button>
+        </div>
+        <ul id="points"></ul>
+
+        <h2>Insert instruction</h2>
+        <div class="row">
+          <select id="insertPoint" aria-label="Point"></select>
+          <label>UP <input type="number" id="insertUp" value="0" min="0" max="500" step="10"> mm</label>
+        </div>
+        <div class="row" id="inserts">
+          <button data-insert="MOVEJ">MOVEJ</button>
+          <button data-insert="MOVEL">MOVEL</button>
+          <button data-insert="GRIP">GRIP</button>
+          <button data-insert="RELEASE">RELEASE</button>
+          <button data-insert="WAIT">WAIT</button>
+          <button data-insert="HOME">HOME</button>
+        </div>
+
+        <h2>Save and load</h2>
+        <p class="hint">The program and points are kept in this browser.</p>
+        <div class="row">
+          <button id="export">Export file</button>
+          <label class="button">Import file <input type="file" id="import" accept=".json,application/json" hidden></label>
+        </div>
       </section>
 
       <section class="tab" id="tab-plan" hidden>
