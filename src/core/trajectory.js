@@ -1,7 +1,8 @@
 // Trajectory planning.
 //
-// Joint move: every joint follows the same trapezoidal profile, scaled to the
-// joint that needs the most time, so all start and stop together.
+// Joint move: every joint follows the same trapezoidal profile, so all start and
+// stop together. Its top speed is set by whichever joint is tightest on speed
+// and its acceleration by whichever is tightest on acceleration.
 //
 // Straight-line move: the tool path is fixed, so only the timing is free. With
 // s the fraction of the path, joint speed is q'(s)·sdot and joint acceleration

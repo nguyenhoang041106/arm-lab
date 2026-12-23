@@ -15,7 +15,9 @@ A 3D playground for a 6-axis robot arm that runs in the browser.
 - **Trajectory planning:** joint moves and straight-line moves timed within joint
   speed and acceleration limits, with plots.
 - **Collision checks:** the arm against itself, the table, a barrier, the parts
-  and whatever it is carrying. A planned move that would hit is not started.
+  and whatever it is carrying. A planned move that would hit is not started. The
+  one exception: an arm already touching something may make a move that only
+  takes it out of that contact.
 - **Path finding:** "Find a way round" searches for a collision-free path
   (RRT-Connect).
 - **Teach pendant:** teach points and write short pick-and-place programs. The
@@ -27,7 +29,7 @@ The accelerations, tool speed limits and gripper are assumptions.
 
 ## Run it
 
-Needs Node 20 or newer.
+Needs Node 22 or newer.
 
 ```sh
 npm start          # http://localhost:8000

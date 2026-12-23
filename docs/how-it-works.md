@@ -35,7 +35,8 @@ splits one hard problem into two easier ones.
    do it with joint 5 bent one way, or the other way with joints 4 and 6 turned
    half a revolution. Two choices.
 
-2 x 2 x 2 = 8 solutions. Some break a joint limit, and the app says which. Among
+2 x 2 x 2 = 8 solutions. (With the wrist centre exactly above joint 1's axis,
+joint 1 can take any angle; the app then tries a range of them.) Some break a joint limit, and the app says which. Among
 the rest it takes the one that moves the joints least from where they are.
 
 A second solver, *damped least squares*, finds a solution by repeatedly taking
@@ -69,8 +70,11 @@ Code: `src/core/jacobian.js`, `singularity.js`, `ellipsoid.js`.
 ## Trajectories: when to be where
 
 **MoveJ** (joint move). Each joint goes from start to end. All six use the same
-speed shape (speed up, cruise, slow down: a *trapezoid*), stretched to suit the
-slowest joint, so they start and stop together. The tool follows a curve.
+speed shape (speed up, cruise, slow down: a *trapezoid*), so they start and stop
+together. The top speed suits the joint with the most to do for its speed limit,
+and the acceleration suits the one with the most to do for its acceleration
+limit. Those can be different joints, so the move can take a little longer than
+either joint would alone. The tool follows a curve.
 
 **MoveL** (straight line). The tool must follow a straight line, so the path is
 fixed and only the timing is free. Let `s` run from 0 to 1 along the line. Then:
@@ -116,8 +120,9 @@ When the direct move would hit something, **RRT-Connect** searches joint space.
 It grows one tree of safe poses from the start and one from the goal, each time
 reaching toward a random pose, until the two trees meet. The resulting path
 zig-zags, so it is then shortened by cutting corners wherever the shortcut is
-also safe. The random numbers are seeded, so the same request gives the same
-path. Code: `src/core/rrt.js`.
+also safe. The finished path must then pass the same check the app runs before
+any move; if it does not, the search is repeated. The random numbers are seeded,
+so the same request gives the same path. Code: `src/core/rrt.js`.
 
 ## The teach pendant
 
@@ -203,10 +208,13 @@ A driver for the controller, calibration of the real link lengths, the maker's
 true acceleration and jerk limits, a measured model of the cell, and safety that
 does not rely on this software: emergency stop, guarding and reduced speed.
 
-**What was the hardest bug?**
+**What bugs did testing turn up, and what did they teach you?**
 Straight lines next to a singularity broke the acceleration limit between the
-planner's grid points. A randomised check found it. The fix was to refine the
-grid where the joint slopes change quickly, and a test keeps it fixed.
+planner's grid points: limits that hold at sample points say nothing about the
+gaps. A second review found that most "singularity" refusals were really joint
+limits, because the planner jumped to another configuration when one left its
+range. It also found that a move reported as blocked still ran if the arm was
+already touching something. Each has a test now.
 
 **How do you know the maths is right?**
 The answers are compared with things computed another way: an outside library,
