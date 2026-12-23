@@ -7,6 +7,7 @@ import { LIMITS, singularity } from '../core/singularity.js';
 import { planJoint, planLinear } from '../core/trajectory.js';
 import { armShapes, checkTrajectory, collisions, GROUPS, heldBox } from '../core/collision.js';
 import { createWorld } from '../core/world.js';
+import { velocityEllipsoid } from '../core/ellipsoid.js';
 import { planAround } from '../core/rrt.js';
 import { $, $$, el } from './dom.js';
 import { Scene } from './scene.js';
@@ -180,7 +181,9 @@ $('#barrier').addEventListener('change', () => {
   scene.setCell(state.world);
   setQ(state.q);
 });
-$('#showShapes').addEventListener('change', () => setQ(state.q));
+for (const id of ['#showShapes', '#showEllipsoid', '#showFrames']) {
+  $(id).addEventListener('change', () => setQ(state.q));
+}
 
 // ---------------------------------------------------------------- planned moves
 /** Stop any motion before the user moves the arm by hand. */
@@ -287,6 +290,8 @@ function updateReadouts() {
   const held = heldBox(state.world, state.q);
   scene.setShapes($('#showShapes').checked
     ? [...armShapes(state.q, state.opening), ...(held ? [held] : [])] : null);
+  scene.setJointFrames($('#showFrames').checked ? state.q : null);
+  scene.setEllipsoid($('#showEllipsoid').checked ? velocityEllipsoid(state.q) : null, fk(state.q).tcp.p);
   updateSafety(s);
 }
 

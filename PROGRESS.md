@@ -12,3 +12,4 @@
 ## Improvements after the core
 
 - MOVEAUTO: RRT-Connect planner for moves around obstacles (program instruction and button).
+- Velocity ellipsoid and DH joint frames on the Safety tab.

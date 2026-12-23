@@ -155,6 +155,19 @@ const CHECKS = {
     assert.match(await text(page, '#points'), /here/);
     await page.evaluate(() => localStorage.clear());
   },
+  async 'ellipsoid, joint frames and collision shapes can be shown'(page) {
+    await tab(page, 'safety');
+    await page.check('#showEllipsoid');
+    await page.check('#showFrames');
+    await page.check('#showShapes');
+    const seen = await page.evaluate(() => {
+      const s = window.armLab.scene;
+      return [s.ellipsoid.visible, s.jointFrames.visible, s.shapes.children.length];
+    });
+    assert.deepEqual(seen.slice(0, 2), [true, true]);
+    assert.equal(seen[2], 12);
+    assert.equal(await page.locator('#dh tr').count(), 7);
+  },
   async 'the program can be exported and imported'(page) {
     await tab(page, 'program');
     await page.fill('#program', 'HOME\nWAIT 2\n');

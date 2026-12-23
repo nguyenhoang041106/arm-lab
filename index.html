@@ -143,6 +143,12 @@
         <h2>Singularities</h2>
         <div id="meters"></div>
         <p class="hint" id="singularityHint"></p>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="showEllipsoid"> velocity ellipsoid</label>
+          <label class="check"><input type="checkbox" id="showFrames"> joint frames</label>
+        </div>
+        <p class="hint">The purple ellipsoid shows how fast the tool can move in each direction from
+          here without turning. It goes flat near a singularity.</p>
         <h2>Collisions</h2>
         <ul id="hits"></ul>
         <label class="check"><input type="checkbox" id="barrier" checked> barrier in the cell</label>

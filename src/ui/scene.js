@@ -156,6 +156,21 @@ export class Scene {
     this.tcpFrame = new THREE.AxesHelper(0.07);
     this.scene.add(this.tcpFrame);
 
+    // One small set of axes per DH frame, and the velocity ellipsoid.
+    this.jointFrames = new THREE.Group();
+    for (let i = 0; i <= 6; i++) {
+      const axes = new THREE.AxesHelper(0.09);
+      axes.material.depthTest = false;
+      this.jointFrames.add(axes);
+    }
+    this.jointFrames.visible = false;
+    this.ellipsoid = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 20, 14),
+      new THREE.MeshBasicMaterial({ color: 0xd9b3ff, wireframe: true, transparent: true, opacity: 0.55 }),
+    );
+    this.ellipsoid.visible = false;
+    this.scene.add(this.jointFrames, this.ellipsoid);
+
     this.path = new THREE.Line(
       new THREE.BufferGeometry(),
       new THREE.LineBasicMaterial({ color: 0x55c2ff }),
@@ -284,6 +299,31 @@ export class Scene {
     const { tcp } = fk(q);
     this.tcpFrame.position.copy(V(tcp.p));
     this.tcpFrame.quaternion.copy(quaternionOf(tcp.R));
+    this.render();
+  }
+
+  setJointFrames(q) {
+    this.jointFrames.visible = !!q;
+    if (q) {
+      fk(q).frames.forEach((frame, i) => {
+        this.jointFrames.children[i].position.copy(V(frame.p));
+        this.jointFrames.children[i].quaternion.copy(quaternionOf(frame.R));
+      });
+    }
+    this.render();
+  }
+
+  /** ellipsoid: { radii in m/s, axes } drawn at the tool; 1 m/s = `scale` metres. */
+  setEllipsoid(ellipsoid, centre, scale = 0.06) {
+    this.ellipsoid.visible = !!ellipsoid;
+    if (ellipsoid) {
+      const [x, y, z] = ellipsoid.axes.map(V);
+      // Keep a right-handed basis, as a rotation cannot mirror the sphere.
+      if (new THREE.Vector3().crossVectors(x, y).dot(z) < 0) z.negate();
+      this.ellipsoid.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+      this.ellipsoid.scale.set(...ellipsoid.radii.map((r) => Math.max(0.002, Math.min(0.6, r * scale))));
+      this.ellipsoid.position.copy(V(centre));
+    }
     this.render();
   }
 
