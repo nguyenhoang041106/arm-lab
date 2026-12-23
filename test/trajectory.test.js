@@ -137,3 +137,39 @@ test('a line out of reach or past a joint limit is refused with a reason', () =>
   const p = fk(nearLimit).tcp;
   assert.match(planLinear(nearLimit, { R: p.R, p: [p.p[0] - 0.05, -p.p[1] - 0.2, p.p[2]] }).error, /limit|singular|reach/);
 });
+
+/** Peak joint speed and acceleration shares, read from the planner's joint velocities. */
+function velocityPeaks(trajectory, dt = 2e-5, every = 2e-4) {
+  let v = 0, a = 0;
+  for (let t = dt; t + dt <= trajectory.duration; t += every) {
+    const before = trajectory.sample(t - dt).qd, after = trajectory.sample(t + dt).qd;
+    for (let j = 0; j < 6; j++) {
+      v = Math.max(v, Math.abs(after[j]) / ROBOT.vmax[j]);
+      a = Math.max(a, Math.abs(after[j] - before[j]) / (2 * dt) / ROBOT.amax[j]);
+    }
+  }
+  return { v, a };
+}
+
+// Lines that start or pass next to a singularity, where the joint rates change
+// many times over within a few millimetres. Found by tools/checks/stress.mjs.
+const HARD_LINES = [
+  { q: [-0.13850186680440002, 0.7946874304444531, -1.3378448158459282, 1.9298599505021028, 1.0402691107059079, 6.6115792389151435],
+    p: [0.5404157826863121, -0.06279681976945398, 0.5751252214068843],
+    R: [0.777565503285122, 0.17773183283532262, 0.6031610760799736, -0.6274793052772284, 0.28150055449984357, 0.7259663623509613, -0.04076284521180643, -0.9429574928984221, 0.3304081673278684] },
+  { q: [0.7295655125929592, 1.0287920833997481, 0.7968440560683128, -1.231278345828831, 0.0006515720091608834, 0.8801651955434533],
+    p: [0.21084505451613345, 0.31058262475026116, 0.06364989457029681],
+    R: [0.557199971973694, 0.6255494824925998, -0.546091600544959, 0.5539674108955118, -0.7699369300834928, -0.31672895566924375, -0.6185857247772838, -0.1260355848435171, -0.7755428630674871] },
+  { q: [2.473166447404829, 0.7134168964817711, -1.32856302561068, -0.19051243919636285, 1.11277375135617, 4.814564372724983],
+    p: [-0.30223987976611416, 0.16251482379721816, 0.6523265218495321],
+    R: [-0.6115216505554506, -0.733470751081908, -0.2967523011019115, -0.7744281542757508, 0.4779709291325463, 0.41449345564100837, -0.1621798531476441, 0.4832850589574569, -0.8603099714762675] },
+];
+
+test('lines next to a singularity still respect the joint speed and acceleration limits', () => {
+  HARD_LINES.forEach(({ q: from, p, R }, n) => {
+    const t = planLinear(from, { p, R });
+    if (t.error) return assert.match(t.error, /singularity/, `line ${n}`);
+    const peak = velocityPeaks(t);
+    assert.ok(peak.v <= 1.02 && peak.a <= 1.1, `line ${n}: v ${peak.v.toFixed(3)} a ${peak.a.toFixed(3)}`);
+  });
+});

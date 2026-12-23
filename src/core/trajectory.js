@@ -18,6 +18,10 @@ import { jacobian, solve } from './jacobian.js';
 import { whyUnreachable } from './jog.js';
 
 const DEGREE = Math.PI / 180;
+// How much q'(s) may change over one grid step: a share of its size, or an
+// absolute amount (radians per whole path) where it is near zero.
+const SMOOTH_SHARE = 0.1;
+const SMOOTH_FLOOR = 0.1;
 
 /** Fastest move over distance L from rest to rest. at(t) gives { s, v, a }. */
 export function trapezoid(L, vmax, amax) {
@@ -88,9 +92,18 @@ export function planLinear(from, target, { speed = 1, robot = ROBOT } = {}) {
     const best = chooseSolution(solutions, near);
     return best ? { q: best.q } : { error: whyUnreachable(solutions, robot) };
   };
+  // q'(s) on the path, from J q' = twist. Null at a singularity.
+  const slopeAt = (point) => solve(jacobian(point, robot), twist);
+
+  // The grid starts even and is halved wherever the joints are not smooth on
+  // it: next to a singularity q' can change many times over within a millimetre,
+  // and limits checked only at the grid points would be broken in between.
   const count = Math.max(40, Math.ceil(length / 0.004), Math.ceil(angle / DEGREE));
+  const first = slopeAt(from);
+  if (!first) return { type: 'linear', error: 'the line passes through a singularity' };
   const s = [0];
   const q = [[...from]];
+  const d1 = [first];
   const pending = [];
   for (let i = count; i >= 1; i--) pending.push(i / count);
   while (pending.length) {
@@ -98,10 +111,15 @@ export function planLinear(from, target, { speed = 1, robot = ROBOT } = {}) {
     const result = jointsAt(next, q.at(-1));
     const percent = Math.round(next * 100);
     if (result.error) return { type: 'linear', error: `${result.error} at ${percent} % of the line` };
+    const slope = slopeAt(result.q);
     const jump = Math.max(...result.q.map((v, j) => Math.abs(v - q.at(-1)[j])));
-    if (jump > 3 * DEGREE) {
-      // Steep but continuous joint motion shrinks with the step; a flip does not.
-      if (next - s.at(-1) < 1e-6 || s.length > 6000) {
+    // Steep but continuous joint motion smooths out as the step shrinks; a flip does not.
+    const rough = !slope || jump > 3 * DEGREE || slope.some((v, j) => {
+      const before = d1.at(-1)[j];
+      return Math.abs(v - before) > Math.max(SMOOTH_FLOOR, SMOOTH_SHARE * Math.max(Math.abs(v), Math.abs(before)));
+    });
+    if (rough) {
+      if (next - s.at(-1) < 1e-6 || s.length > 20000) {
         return { type: 'linear', error: `the line passes through a singularity at ${percent} %` };
       }
       pending.push((next + s.at(-1)) / 2);
@@ -110,19 +128,16 @@ export function planLinear(from, target, { speed = 1, robot = ROBOT } = {}) {
     pending.pop();
     s.push(next);
     q.push(result.q);
+    d1.push(slope);
   }
 
-  // Derivatives along the path: J q' = twist, and q'' by differencing q'.
-  const d1 = [], d2 = [];
-  const h = 1e-6;
-  for (const point of q) {
-    const slope = solve(jacobian(point, robot), twist);
-    if (!slope) return { type: 'linear', error: 'the line passes through a singularity' };
-    d1.push(slope);
-    const at = (sign) => solve(jacobian(point.map((v, j) => v + sign * h * slope[j]), robot), twist);
+  // q''(s), by differencing q' along itself.
+  const d2 = q.map((point, i) => {
+    const h = 1e-6 / Math.max(1, ...d1[i].map(Math.abs));
+    const at = (sign) => slopeAt(point.map((v, j) => v + sign * h * d1[i][j]));
     const plus = at(1), minus = at(-1);
-    d2.push(plus && minus ? plus.map((v, j) => (v - minus[j]) / (2 * h)) : new Array(6).fill(0));
-  }
+    return plus && minus ? plus.map((v, j) => (v - minus[j]) / (2 * h)) : new Array(6).fill(0);
+  });
 
   const n = s.length;
   const vmax = robot.vmax.map((v) => v * speed);

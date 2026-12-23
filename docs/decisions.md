@@ -63,6 +63,14 @@ acceleration 3 m/s^2 for straight-line moves, the gripper geometry.
   corners of the profile. Jerk-limited profiles are a possible later addition.
 - The speed override scales speed limits only, not acceleration limits.
 
+**The straight-line grid is refined where the joint slopes change, not only where
+joints jump.** A randomised run (`tools/checks/stress.mjs`) found lines next to a
+singularity where a joint reached 2.6 times its acceleration limit: the slope
+q'(s) changed tenfold inside one grid step, so limits checked at the grid points
+said nothing about the space between them. A step is now halved until q' changes
+by less than 10 % across it. After the change the worst measured peak over 8000
+random lines was about 1 % over the limit.
+
 ## Collisions
 
 - Links are capsules and the gripper, parts and barrier are boxes. Capsules make
