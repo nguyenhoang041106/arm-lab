@@ -31,8 +31,13 @@ export function segmentSegment(a, b, c, d) {
 
 /** Distance from a point to a box; 0 inside. */
 export function pointBox(p, box) {
-  const local = apply(transpose(box.R), sub(p, box.c));
-  return Math.hypot(...local.map((v, i) => Math.max(0, Math.abs(v) - box.h[i])));
+  const { R, c, h } = box;
+  const dx = p[0] - c[0], dy = p[1] - c[1], dz = p[2] - c[2];
+  // How far the point lies beyond the box along each of the box's own axes.
+  const ex = Math.max(0, Math.abs(R[0] * dx + R[3] * dy + R[6] * dz) - h[0]);
+  const ey = Math.max(0, Math.abs(R[1] * dx + R[4] * dy + R[7] * dz) - h[1]);
+  const ez = Math.max(0, Math.abs(R[2] * dx + R[5] * dy + R[8] * dz) - h[2]);
+  return Math.sqrt(ex * ex + ey * ey + ez * ez);
 }
 
 /**
@@ -41,12 +46,17 @@ export function pointBox(p, box) {
  */
 export function segmentBox(a, b, box) {
   let lo = 0, hi = 1;
+  const point = [0, 0, 0];
+  const at = (t) => {
+    for (let k = 0; k < 3; k++) point[k] = a[k] + (b[k] - a[k]) * t;
+    return pointBox(point, box);
+  };
   for (let i = 0; i < 50; i++) {
     const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3;
-    if (pointBox(lerp(a, b, m1), box) <= pointBox(lerp(a, b, m2), box)) hi = m2;
+    if (at(m1) <= at(m2)) hi = m2;
     else lo = m1;
   }
-  return pointBox(lerp(a, b, (lo + hi) / 2), box);
+  return at((lo + hi) / 2);
 }
 
 export function boxCorners(box) {

@@ -47,7 +47,19 @@ export function armShapes(q, opening, robot = ROBOT) {
   ];
 }
 
+/** A sphere around a shape: cheap to compare, and never smaller than the shape. */
+function bounds(shape) {
+  if (shape.a) {
+    const c = [0, 1, 2].map((i) => (shape.a[i] + shape.b[i]) / 2);
+    return { c, r: Math.hypot(...shape.a.map((v, i) => v - c[i])) + shape.r };
+  }
+  return { c: shape.c, r: Math.hypot(...shape.h) };
+}
+
 function shapesTouch(a, b, tolerance) {
+  const one = (a.bounds ??= bounds(a)), two = (b.bounds ??= bounds(b));
+  const gap = Math.hypot(one.c[0] - two.c[0], one.c[1] - two.c[1], one.c[2] - two.c[2]);
+  if (gap > one.r + two.r) return false;
   if (a.a && b.a) return segmentSegment(a.a, a.b, b.a, b.b) < a.r + b.r - tolerance;
   if (a.a) return segmentBox(a.a, a.b, b) < a.r - tolerance;
   if (b.a) return segmentBox(b.a, b.b, a) < b.r - tolerance;
