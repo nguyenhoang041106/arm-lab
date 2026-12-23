@@ -40,6 +40,7 @@ function say(text, kind = 'error') {
 $$('#tabs button').forEach((button) => button.addEventListener('click', () => {
   $$('#tabs button').forEach((b) => b.setAttribute('aria-selected', b === button));
   $$('.tab').forEach((t) => (t.hidden = t.id !== `tab-${button.dataset.tab}`));
+  $('#panel').scrollTop = 0;
   say(null);
   if (button.dataset.tab !== 'target') leaveTarget();
   else refreshSolutions();

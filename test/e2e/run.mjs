@@ -54,6 +54,20 @@ const CHECKS = {
       assert.ok(doc <= win && panel <= client, `${name}: ${doc}/${win}, ${panel}/${client}`);
     }
   },
+  async 'the overlays on the 3D view do not cover each other'(page) {
+    const boxes = await page.evaluate(() => ['.top-left h1', '#chips', '.top-right', '#pose', '.bottom-left .check']
+      .map((selector) => [selector, document.querySelector(selector).getBoundingClientRect().toJSON()]));
+    boxes.forEach(([one, a], i) => boxes.slice(i + 1).forEach(([two, b]) => {
+      const apart = a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+      assert.ok(apart, `${one} overlaps ${two}`);
+    }));
+  },
+  async 'opening a tab shows it from the top'(page) {
+    await tab(page, 'safety');
+    await page.evaluate(() => (document.querySelector('#panel').scrollTop = 9999));
+    await tab(page, 'program');
+    assert.equal(await page.evaluate(() => document.querySelector('#panel').scrollTop), 0);
+  },
   async 'joint slider, jog button and zero pose warning work'(page) {
     await page.fill('[aria-label="Joint 1 degrees"]', '30');
     await page.press('[aria-label="Joint 1 degrees"]', 'Enter');

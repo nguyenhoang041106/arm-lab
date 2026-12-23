@@ -108,7 +108,8 @@ label.button { display: inline-block; padding: 5px 10px; cursor: pointer; border
   #panel { border-left: 0; border-top: 1px solid var(--line); }
   h1 { font-size: 13px; }
   .top-left { max-width: calc(100% - 20px); }
-  .top-right { top: auto; bottom: 44px; }
+  .top-right { top: auto; bottom: 44px; right: 8px; gap: 3px; }
+  .top-right button { padding: 4px 7px; font-size: 12px; }
   .chip { font-size: 11px; padding: 0 7px; }
   #pose { font-size: 10px; }
   select, input, textarea { font-size: 16px; } /* stops iOS zooming on focus */
