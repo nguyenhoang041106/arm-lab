@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from '../../vendor/three/OrbitControls.js';
 import { TransformControls } from '../../vendor/three/TransformControls.js';
 import { fk } from '../core/robot.js';
-import { column } from '../core/math.js';
+import { column, compose } from '../core/math.js';
 
 const V = (p) => new THREE.Vector3(p[0], p[1], p[2]);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -196,9 +196,9 @@ export class Scene {
   }
 
   view(name) {
-    const at = { iso: [1.15, -0.85, 0.85], front: [1.6, 0, 0.45], side: [0.15, -1.6, 0.45], top: [0.2, -0.001, 1.9] };
+    const at = { iso: [1.45, -0.80, 1.10], front: [1.8, 0, 0.55], side: [0.2, -1.8, 0.55], top: [0.21, -0.001, 1.9] };
     this.camera.position.set(...at[name]);
-    this.controls.target.set(0.15, 0, name === 'top' ? 0 : 0.27);
+    this.controls.target.set(0.2, -0.04, name === 'top' ? 0 : 0.18);
     this.controls.update();
     this.render();
   }
@@ -210,6 +210,73 @@ export class Scene {
       this.pending = false;
       this.renderer.render(this.scene, this.camera);
     });
+  }
+
+  /** Meshes for the parts, place pads and obstacles of a cell. */
+  setCell(world) {
+    for (const child of [...this.cell.children]) {
+      this.cell.remove(child);
+      child.geometry.dispose();
+      child.material.dispose();
+    }
+    const add = (size, color, extra = {}) => {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(...size),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra }),
+      );
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.cell.add(mesh);
+      return mesh;
+    };
+    for (const pad of world.pads) {
+      add([...pad.size, 0.001], 0x55c2ff, { transparent: true, opacity: 0.3 }).position.set(pad.p[0], pad.p[1], 0.0005);
+    }
+    for (const o of world.obstacles.filter((b) => b.enabled)) {
+      const mesh = add(o.h.map((v) => 2 * v), 0x8a93a3, { transparent: true, opacity: 0.85 });
+      mesh.position.copy(V(o.c));
+      mesh.quaternion.copy(quaternionOf(o.R));
+      mesh.name = o.id;
+    }
+    for (const part of world.parts) {
+      const mesh = add(part.size, part.color);
+      mesh.name = `part-${part.id}`;
+    }
+  }
+
+  placeParts(world, q) {
+    for (const part of world.parts) {
+      const mesh = this.cell.getObjectByName(`part-${part.id}`);
+      if (!mesh) continue;
+      const pose = world.held?.id === part.id ? compose(fk(q).tcp, world.held.offset) : part.pose;
+      mesh.position.copy(V(pose.p));
+      mesh.quaternion.copy(quaternionOf(pose.R));
+    }
+  }
+
+  /** Wireframes of the shapes the collision check really uses. */
+  setShapes(shapes) {
+    for (const child of [...this.shapes.children]) {
+      this.shapes.remove(child);
+      child.geometry.dispose();
+    }
+    this.wire ??= new THREE.MeshBasicMaterial({ color: 0x7dffb2, wireframe: true, transparent: true, opacity: 0.35 });
+    for (const shape of shapes ?? []) {
+      let mesh;
+      if (shape.a) {
+        const d = V(shape.b).sub(V(shape.a));
+        const length = d.length();
+        mesh = new THREE.Mesh(new THREE.CapsuleGeometry(shape.r, length, 4, 12), this.wire);
+        mesh.position.copy(V(shape.a)).addScaledVector(d, 0.5);
+        if (length > 1e-9) mesh.quaternion.setFromUnitVectors(UP, d.normalize());
+      } else {
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(...shape.h.map((v) => 2 * v)), this.wire);
+        mesh.position.copy(V(shape.c));
+        mesh.quaternion.copy(quaternionOf(shape.R));
+      }
+      this.shapes.add(mesh);
+    }
+    this.shapes.visible = !!shapes;
+    this.render();
   }
 
   setArm(q, opening) {

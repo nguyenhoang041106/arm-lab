@@ -48,3 +48,27 @@ acceleration 3 m/s^2 for straight-line moves, the gripper geometry.
   `tools/reference/make_fixtures.py` regenerates the fixtures.
 - Singular values use one-sided Jacobi rotations, which stay accurate when a
   value is close to zero. Forming J J^T first would square the error.
+
+## Trajectories
+
+- MoveJ: all joints share one trapezoidal speed profile, set by the joint that
+  needs the longest, so they start and stop together.
+- MoveL: the path is fixed, so only the timing is planned. A backward and a
+  forward pass over x = sdot^2 give the fastest timing within joint speed, joint
+  acceleration, tool speed and tool acceleration limits. It is exact for the
+  sampled constraints and needs no optimisation library.
+- MoveL keeps to one joint configuration. A line that would need the wrist or
+  elbow to flip is refused rather than silently switched.
+- Profiles limit speed and acceleration, not jerk. Acceleration steps at the
+  corners of the profile. Jerk-limited profiles are a possible later addition.
+- The speed override scales speed limits only, not acceleration limits.
+
+## Collisions
+
+- Links are capsules and the gripper, parts and barrier are boxes. Capsules make
+  distance checks short and exact; visual meshes are not used.
+- A move is checked before it starts, by sampling so that no joint turns more
+  than 0.5 degrees between checks. Very thin obstacles could slip between
+  samples. A blocked move does not start.
+- Jogging and sliders are not blocked: they show the collision, as a way to
+  explore. A planned move that begins in contact may run if it ends clear.

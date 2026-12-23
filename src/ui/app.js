@@ -4,11 +4,18 @@ import { dhRows, fk, HOME, ROBOT } from '../core/robot.js';
 import { chooseSolution, ikAnalytic } from '../core/ik.js';
 import { cartesianJog, whyUnreachable } from '../core/jog.js';
 import { LIMITS, singularity } from '../core/singularity.js';
+import { planJoint, planLinear } from '../core/trajectory.js';
+import { armShapes, checkTrajectory, collisions, GROUPS, heldBox } from '../core/collision.js';
+import { createWorld } from '../core/world.js';
 import { $, $$, el } from './dom.js';
 import { Scene } from './scene.js';
+import { Player } from './player.js';
+import { legend, lineChart } from './plot.js';
 
 const scene = new Scene($('#viewport'));
-const state = { q: [...HOME], opening: 0.06 };
+const player = new Player();
+const state = { q: [...HOME], opening: 0.06, world: createWorld() };
+const speed = () => Number($('#speed').value) / 100;
 // Rounding first avoids "-0.0".
 const fixed = (v, digits) => (Math.round(v * 10 ** digits) / 10 ** digits + 0).toFixed(digits);
 const deg = (v, digits = 1) => fixed(v / DEG, digits);
@@ -41,6 +48,7 @@ const jointRows = ROBOT.limits.map((limit, i) => {
   const slider = el('input', { type: 'range', min: deg(lo, 0), max: deg(hi, 0), step: 0.1, 'aria-label': `Joint ${i + 1}` });
   const number = el('input', { type: 'number', min: deg(lo, 0), max: deg(hi, 0), step: 1, 'aria-label': `Joint ${i + 1} degrees` });
   const set = (value) => {
+    interrupt();
     const degrees = Math.min(hi / DEG, Math.max(lo / DEG, Number(value) || 0));
     const q = [...state.q];
     q[i] = degrees * DEG;
@@ -55,8 +63,8 @@ const jointRows = ROBOT.limits.map((limit, i) => {
   );
   return { slider, number };
 });
-$('#goHome').addEventListener('click', () => setQ([...HOME]));
-$('#goZero').addEventListener('click', () => setQ([0, 0, 0, 0, 0, 0]));
+$('#goHome').addEventListener('click', () => move(planJoint(state.q, HOME, { speed: speed() })));
+$('#goZero').addEventListener('click', () => move(planJoint(state.q, [0, 0, 0, 0, 0, 0], { speed: speed() })));
 
 // ---------------------------------------------------------------- Cartesian jog
 const STEPS = { 1: [0.001, 1], 10: [0.01, 5], 50: [0.05, 15] };
@@ -69,6 +77,7 @@ for (const [kind, names] of [['move', ['X', 'Y', 'Z']], ['turn', ['Rx', 'Ry', 'R
       button.addEventListener('click', () => {
         const [metres, degrees] = STEPS[$('#jogStep').value];
         const amount = sign * (kind === 'move' ? metres : degrees * DEG);
+        interrupt();
         const result = cartesianJog(state.q, { frame: $('#jogFrame').value, kind, axis, amount });
         if (result.error) say(`Cannot jog: ${result.error}.`);
         else {
@@ -122,7 +131,7 @@ function renderSolutions() {
     if (s.withinLimits) tags.push(el('span', { class: 'tag ok' }, 'within limits'));
     else tags.push(el('span', { class: 'tag bad' }, whyUnreachable([s])));
     if (s.wristSingular || s.elbowSingular || s.shoulderSingular) tags.push(el('span', { class: 'tag warn' }, 'singular'));
-    const button = el('button', { 'aria-pressed': i === selected, onclick: () => { selected = i; renderSolutions(); } },
+    const button = el('button', { 'aria-pressed': String(i === selected), onclick: () => { selected = i; renderSolutions(); } },
       `${i + 1}. ${describe(s)}`, ...tags,
       el('span', { class: 'angles' }, s.q.map((v, j) => `J${j + 1} ${deg(v, 0)}°`).join('  ')));
     list.append(el('li', {}, button));
@@ -130,7 +139,7 @@ function renderSolutions() {
   const chosen = solutions[selected];
   const moved = chosen && chosen.q.some((v, i) => Math.abs(v - state.q[i]) > 0.5 * DEG);
   scene.setGhost($('#tab-target').hidden || !moved ? null : chosen.q, state.opening);
-  $('#applySolution').disabled = !chosen?.withinLimits;
+  $('#moveJoint').disabled = !chosen?.withinLimits;
 }
 function leaveTarget() {
   $('#dragMove').checked = $('#dragTurn').checked = false;
@@ -151,9 +160,87 @@ for (const [id, mode, other] of [['#dragMove', 'translate', '#dragTurn'], ['#dra
     });
   });
 }
-$('#applySolution').addEventListener('click', () => {
-  if (solutions[selected]) setQ([...solutions[selected].q]);
+$('#moveJoint').addEventListener('click', () => {
+  if (solutions[selected]) move(planJoint(state.q, solutions[selected].q, { speed: speed() }));
 });
+$('#moveLine').addEventListener('click', () => move(planLinear(state.q, targetPose, { speed: speed() })));
+$('#stopMove').addEventListener('click', () => player.stop());
+$('#speed').addEventListener('input', () => ($('#speedValue').textContent = `${$('#speed').value} %`));
+$('#barrier').addEventListener('change', () => {
+  interrupt();
+  state.world.obstacles[0].enabled = $('#barrier').checked;
+  scene.setCell(state.world);
+  setQ(state.q);
+});
+$('#showShapes').addEventListener('change', () => setQ(state.q));
+
+// ---------------------------------------------------------------- planned moves
+/** Stop any motion before the user moves the arm by hand. */
+function interrupt() {
+  player.stop();
+  scene.setPath([]);
+}
+
+const toolPath = (trajectory, count = 160) =>
+  Array.from({ length: count + 1 }, (_, i) => fk(trajectory.sample((trajectory.duration * i) / count).q).tcp.p);
+
+/** Check a planned move for collisions, then run it. */
+async function move(trajectory) {
+  interrupt();
+  if (trajectory.error) {
+    say(`Cannot plan this move: ${trajectory.error}.`);
+    return false;
+  }
+  showPlan(trajectory);
+  const contact = checkTrajectory(trajectory, state.world, { opening: state.opening });
+  if (contact) {
+    const where = contact.t === 0 ? 'the arm is already in contact' : `at ${contact.t.toFixed(2)} s`;
+    say(`Move blocked: ${contact.hits.map((h) => h.text).join(', ')} (${where}).`);
+    if (trajectory.duration) {
+      scene.setPath(toolPath(trajectory), 0xff5c52);
+      scene.setGhost(contact.q, state.opening);
+    }
+    // Still allow a move that starts in contact and ends free, so the arm can back out.
+    const endFree = !collisions(trajectory.sample(trajectory.duration).q, state.world, { opening: state.opening }).length;
+    if (!(contact.t === 0 && endFree)) return false;
+  } else {
+    say(null);
+    scene.setGhost(null);
+    scene.setPath(toolPath(trajectory));
+  }
+  return player.play(trajectory.duration, (t) => setQ(trajectory.sample(t).q));
+}
+
+function showPlan(trajectory) {
+  const summary = $('#planSummary');
+  const charts = $('#planCharts');
+  charts.replaceChildren();
+  if (!trajectory.duration) {
+    summary.replaceChildren(el('p', { class: 'hint' }, 'Already there.'));
+    return;
+  }
+  const count = 240;
+  const times = Array.from({ length: count + 1 }, (_, i) => (trajectory.duration * i) / count);
+  const samples = times.map((t) => trajectory.sample(t));
+  const share = ROBOT.vmax.map((v, j) => samples.map((s) => (100 * s.qd[j]) / v));
+  const angle = ROBOT.vmax.map((_, j) => samples.map((s) => s.q[j] / DEG));
+  const kind = trajectory.type === 'joint' ? 'Joint move' : 'Straight line';
+  summary.replaceChildren(
+    el('p', {}, `${kind}, ${trajectory.duration.toFixed(2)} s. `
+      + (trajectory.limitedBy ? `Longest-active limit: ${trajectory.limitedBy}.` : '')),
+    el('table', { class: 'summary' },
+      el('tr', {}, ...['Joint', 'Start °', 'End °', 'Peak speed'].map((h) => el('th', {}, h))),
+      ...ROBOT.vmax.map((_, j) => el('tr', {}, ...[
+        `J${j + 1}`, deg(samples[0].q[j]), deg(samples.at(-1).q[j]),
+        `${Math.round(Math.max(...share[j].map(Math.abs)))} %`,
+      ].map((v) => el('td', {}, v))))),
+  );
+  charts.append(
+    legend(),
+    lineChart({ title: 'Joint speed, % of each joint\'s limit', unit: '%', data: { times, series: share }, limits: [100, -100].filter((l) => share.flat().some((v) => Math.abs(v - l) < 40)) }),
+    lineChart({ title: 'Joint angle, degrees', unit: '°', data: { times, series: angle } }),
+  );
+}
 
 // ---------------------------------------------------------------- readouts
 function updateReadouts() {
@@ -176,7 +263,17 @@ function updateReadouts() {
       `${name} singularity ${s[name].level === 'critical' ? '!' : 'near'}`));
   }
   if (!chips.length) chips.push(el('span', { class: 'chip ok' }, 'clear of singularities'));
+  const hits = collisions(state.q, state.world, { opening: state.opening });
+  if (hits.length) chips.unshift(el('span', { class: 'chip critical' }, `collision: ${hits[0].text}`));
   $('#chips').replaceChildren(...chips);
+  $('#hits').replaceChildren(...(hits.length
+    ? hits.map((h) => el('li', { class: 'critical' }, h.text))
+    : [el('li', {}, 'Nothing is touching.')]));
+  const painted = new Set(hits.flatMap((h) => [h.a, h.b]).flatMap((group) => GROUPS[group] ?? []));
+  scene.arm.highlight(painted);
+  const held = heldBox(state.world, state.q);
+  scene.setShapes($('#showShapes').checked
+    ? [...armShapes(state.q, state.opening), ...(held ? [held] : [])] : null);
   updateSafety(s);
 }
 
@@ -215,10 +312,12 @@ function updateSafety(s) {
 
 function setQ(q) {
   state.q = q;
+  scene.placeParts(state.world, q);
   scene.setArm(q, state.opening);
   updateReadouts();
 }
 
+scene.setCell(state.world);
 showTarget(fk(HOME).tcp, { fill: true });
 setQ(state.q);
-window.armLab = { scene, state, setQ };
+window.armLab = { scene, state, setQ, player };

@@ -1,0 +1,257 @@
+// Trajectory planning.
+//
+// Joint move: every joint follows the same trapezoidal profile, scaled to the
+// joint that needs the most time, so all start and stop together.
+//
+// Straight-line move: the tool path is fixed, so only the timing is free. With
+// s the fraction of the path, joint speed is q'(s)·sdot and joint acceleration
+// is q'(s)·sddot + q''(s)·sdot². Writing x = sdot² and u = sddot makes every
+// limit linear in (x, u). A backward pass finds the fastest speed from which
+// the path can still be finished; a forward pass then accelerates as hard as
+// allowed without exceeding it.
+import {
+  apply, clamp, lerp, mul, norm, rotExp, rotLog, scale, sub, transpose,
+} from './math.js';
+import { fk, ROBOT } from './robot.js';
+import { chooseSolution, ikAnalytic } from './ik.js';
+import { jacobian, solve } from './jacobian.js';
+import { whyUnreachable } from './jog.js';
+
+const DEGREE = Math.PI / 180;
+
+/** Fastest move over distance L from rest to rest. at(t) gives { s, v, a }. */
+export function trapezoid(L, vmax, amax) {
+  if (L <= 0) return { duration: 0, at: () => ({ s: 0, v: 0, a: 0 }) };
+  const peak = Math.min(vmax, Math.sqrt(L * amax));
+  const ramp = peak / amax;
+  const duration = L / peak + ramp;
+  const at = (time) => {
+    const t = clamp(time, 0, duration);
+    if (t < ramp) return { s: 0.5 * amax * t * t, v: amax * t, a: amax };
+    if (t > duration - ramp) {
+      const r = duration - t;
+      return { s: L - 0.5 * amax * r * r, v: amax * r, a: -amax };
+    }
+    return { s: peak * (t - ramp / 2), v: peak, a: 0 };
+  };
+  return { duration, at };
+}
+
+const still = (q) => ({ q: [...q], qd: new Array(6).fill(0) });
+
+export function planJoint(from, to, { speed = 1, robot = ROBOT } = {}) {
+  const delta = to.map((v, i) => v - from[i]);
+  let vs = Infinity, as = Infinity, limitedBy = null, slowest = 0;
+  delta.forEach((d, i) => {
+    const size = Math.abs(d);
+    if (size < 1e-9) return;
+    const v = (robot.vmax[i] * speed) / size;
+    const a = robot.amax[i] / size;
+    vs = Math.min(vs, v);
+    as = Math.min(as, a);
+    const alone = trapezoid(1, v, a).duration;
+    if (alone > slowest) {
+      slowest = alone;
+      limitedBy = `J${i + 1}`;
+    }
+  });
+  if (limitedBy === null) return { type: 'joint', duration: 0, limitedBy, sample: () => still(to), end: [...to] };
+  const profile = trapezoid(1, vs, as);
+  return {
+    type: 'joint',
+    duration: profile.duration,
+    limitedBy,
+    end: [...to],
+    sample(t) {
+      const { s, v } = profile.at(t);
+      return { q: from.map((q, i) => q + delta[i] * s), qd: delta.map((d) => d * v) };
+    },
+  };
+}
+
+export function planLinear(from, target, { speed = 1, robot = ROBOT } = {}) {
+  const start = fk(from, robot).tcp;
+  const move = sub(target.p, start.p);
+  const turn = rotLog(mul(transpose(start.R), target.R)); // in the starting tool frame
+  const spin = apply(start.R, turn); // the same rotation in the base frame
+  const length = norm(move);
+  const angle = norm(turn);
+  if (length < 1e-9 && angle < 1e-9) {
+    return { type: 'linear', duration: 0, limitedBy: null, saturation: 1, sample: () => still(from), end: [...from] };
+  }
+  const twist = [...move, ...spin]; // tool velocity per unit of s
+  const poseAt = (s) => ({ p: lerp(start.p, target.p, s), R: mul(start.R, rotExp(scale(turn, s))) });
+
+  // Sample the path, staying on one joint configuration.
+  const jointsAt = (s, near) => {
+    const solutions = ikAnalytic(poseAt(s), { seed: near, robot });
+    const best = chooseSolution(solutions, near);
+    return best ? { q: best.q } : { error: whyUnreachable(solutions, robot) };
+  };
+  const count = Math.max(40, Math.ceil(length / 0.004), Math.ceil(angle / DEGREE));
+  const s = [0];
+  const q = [[...from]];
+  const pending = [];
+  for (let i = count; i >= 1; i--) pending.push(i / count);
+  while (pending.length) {
+    const next = pending.at(-1);
+    const result = jointsAt(next, q.at(-1));
+    const percent = Math.round(next * 100);
+    if (result.error) return { type: 'linear', error: `${result.error} at ${percent} % of the line` };
+    const jump = Math.max(...result.q.map((v, j) => Math.abs(v - q.at(-1)[j])));
+    if (jump > 3 * DEGREE) {
+      // Steep but continuous joint motion shrinks with the step; a flip does not.
+      if (next - s.at(-1) < 1e-6 || s.length > 6000) {
+        return { type: 'linear', error: `the line passes through a singularity at ${percent} %` };
+      }
+      pending.push((next + s.at(-1)) / 2);
+      continue;
+    }
+    pending.pop();
+    s.push(next);
+    q.push(result.q);
+  }
+
+  // Derivatives along the path: J q' = twist, and q'' by differencing q'.
+  const d1 = [], d2 = [];
+  const h = 1e-6;
+  for (const point of q) {
+    const slope = solve(jacobian(point, robot), twist);
+    if (!slope) return { type: 'linear', error: 'the line passes through a singularity' };
+    d1.push(slope);
+    const at = (sign) => solve(jacobian(point.map((v, j) => v + sign * h * slope[j]), robot), twist);
+    const plus = at(1), minus = at(-1);
+    d2.push(plus && minus ? plus.map((v, j) => (v - minus[j]) / (2 * h)) : new Array(6).fill(0));
+  }
+
+  const n = s.length;
+  const vmax = robot.vmax.map((v) => v * speed);
+  const cartesian = length > 1e-9 ? (robot.tcpVmax * speed) / length : Infinity;
+  const tcpAccel = length > 1e-9 ? robot.tcpAmax / length : Infinity;
+
+  // Largest allowed x = sdot² at each point from speed limits alone.
+  const xCap = d1.map((slope) => {
+    let cap = cartesian ** 2;
+    slope.forEach((v, j) => {
+      if (Math.abs(v) > 1e-12) cap = Math.min(cap, (vmax[j] / v) ** 2);
+    });
+    return cap;
+  });
+
+  /** Range of u = sddot allowed on segment i for a given x at its start. */
+  function uRange(i, x, xNextMax) {
+    const ds = s[i + 1] - s[i];
+    let lo = Math.max(-tcpAccel, -x / (2 * ds));
+    let hi = Math.min(tcpAccel, (xNextMax - x) / (2 * ds));
+    for (let j = 0; j < 6; j++) {
+      const A = robot.amax[j];
+      // |a u + b x| <= A, at the start and at the end of the segment.
+      for (const [a, b] of [[d1[i][j], d2[i][j]], [d1[i + 1][j] + 2 * ds * d2[i + 1][j], d2[i + 1][j]]]) {
+        if (Math.abs(a) < 1e-12) {
+          if (Math.abs(b * x) > A) return null;
+          continue;
+        }
+        const one = (-A - b * x) / a, two = (A - b * x) / a;
+        lo = Math.max(lo, Math.min(one, two));
+        hi = Math.min(hi, Math.max(one, two));
+      }
+    }
+    return lo <= hi + 1e-9 ? [lo, Math.max(lo, hi)] : null;
+  }
+
+  // Backward pass. The feasible (x, u) set is convex and holds (0, 0), so the
+  // feasible x values form an interval from 0 and bisection finds its end.
+  const reach = new Array(n).fill(0);
+  for (let i = n - 2; i >= 0; i--) {
+    let lo = 0, hi = xCap[i];
+    if (uRange(i, hi, reach[i + 1])) lo = hi;
+    else {
+      for (let k = 0; k < 40; k++) {
+        const mid = (lo + hi) / 2;
+        if (uRange(i, mid, reach[i + 1])) lo = mid;
+        else hi = mid;
+      }
+    }
+    reach[i] = lo;
+  }
+
+  // Forward pass.
+  const x = [0];
+  const u = [];
+  const time = [0];
+  for (let i = 0; i < n - 1; i++) {
+    const ds = s[i + 1] - s[i];
+    const range = uRange(i, x[i], reach[i + 1]);
+    const accel = range ? range[1] : -x[i] / (2 * ds);
+    x.push(clamp(x[i] + 2 * ds * accel, 0, reach[i + 1]));
+    u.push((x[i + 1] - x[i]) / (2 * ds));
+    const rate = Math.sqrt(x[i]) + Math.sqrt(x[i + 1]);
+    if (rate <= 0) return { type: 'linear', error: 'the path cannot be timed within the limits' };
+    time.push(time[i] + (2 * ds) / rate);
+  }
+
+  const { limitedBy, saturation } = activeLimits({ s, x, u, d1, d2, time, vmax, robot, cartesian, tcpAccel });
+  const duration = time[n - 1];
+
+  return {
+    type: 'linear',
+    duration,
+    limitedBy,
+    saturation,
+    end: [...q[n - 1]],
+    sample(t) {
+      const clock = clamp(t, 0, duration);
+      let lo = 0, hi = n - 2;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (time[mid] <= clock) lo = mid;
+        else hi = mid - 1;
+      }
+      const i = lo, tau = clock - time[i], ds = s[i + 1] - s[i];
+      const rate = Math.sqrt(x[i]);
+      const f = clamp((rate * tau + 0.5 * u[i] * tau * tau) / ds, 0, 1);
+      const sdot = Math.max(0, rate + u[i] * tau);
+      // Cubic Hermite between samples, using the exact slopes.
+      const f2 = f * f, f3 = f2 * f;
+      const h00 = 2 * f3 - 3 * f2 + 1, h10 = f3 - 2 * f2 + f, h01 = -2 * f3 + 3 * f2, h11 = f3 - f2;
+      const g00 = 6 * f2 - 6 * f, g10 = 3 * f2 - 4 * f + 1, g01 = -6 * f2 + 6 * f, g11 = 3 * f2 - 2 * f;
+      return {
+        q: q[i].map((v, j) => h00 * v + h10 * ds * d1[i][j] + h01 * q[i + 1][j] + h11 * ds * d1[i + 1][j]),
+        qd: q[i].map((v, j) =>
+          ((g00 * v + g01 * q[i + 1][j]) / ds + g10 * d1[i][j] + g11 * d1[i + 1][j]) * sdot),
+      };
+    },
+  };
+}
+
+/** Which limit held the motion back for the longest time, and how often any did. */
+function activeLimits({ s, x, u, d1, d2, time, vmax, robot, cartesian, tcpAccel }) {
+  const share = new Map();
+  let active = 0;
+  const duration = time.at(-1);
+  for (let i = 0; i < u.length; i++) {
+    let best = 0, name = null;
+    const consider = (ratio, label) => {
+      if (ratio > best) {
+        best = ratio;
+        name = label;
+      }
+    };
+    for (const k of [i, i + 1]) {
+      const rate = Math.sqrt(x[k]);
+      for (let j = 0; j < 6; j++) {
+        consider(Math.abs(d1[k][j]) * rate / vmax[j], `J${j + 1} speed`);
+        consider(Math.abs(d1[k][j] * u[i] + d2[k][j] * x[k]) / robot.amax[j], `J${j + 1} acceleration`);
+      }
+      consider(rate / cartesian, 'tool speed');
+    }
+    consider(Math.abs(u[i]) / tcpAccel, 'tool acceleration');
+    const dt = time[i + 1] - time[i];
+    if (best > 0.98) {
+      active += dt;
+      share.set(name, (share.get(name) ?? 0) + dt);
+    }
+  }
+  const top = [...share].sort((a, b) => b[1] - a[1])[0];
+  return { limitedBy: top?.[0] ?? null, saturation: duration ? active / duration : 1 };
+}

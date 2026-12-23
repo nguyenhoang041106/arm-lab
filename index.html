@@ -32,6 +32,7 @@
       <nav id="tabs" role="tablist">
         <button role="tab" data-tab="jog" aria-selected="true">Jog</button>
         <button role="tab" data-tab="target" aria-selected="false">Target</button>
+        <button role="tab" data-tab="plan" aria-selected="false">Plan</button>
         <button role="tab" data-tab="safety" aria-selected="false">Safety</button>
       </nav>
       <p id="message" role="alert" hidden></p>
@@ -65,13 +66,30 @@
         </div>
         <p class="hint">Every joint solution for this pose. Select one to preview it in blue.</p>
         <ol id="solutions"></ol>
-        <div class="row"><button id="applySolution" class="primary" disabled>Move to selected</button></div>
+        <div class="row">
+          <button id="moveJoint" class="primary" disabled>Move joints (MoveJ)</button>
+          <button id="moveLine">Straight line (MoveL)</button>
+          <button id="stopMove">Stop</button>
+        </div>
+        <p class="hint">MoveJ goes to the selected solution. MoveL drives the tool along a straight line to the target.</p>
+      </section>
+
+      <section class="tab" id="tab-plan" hidden>
+        <h2>Last planned move</h2>
+        <div class="row">
+          <label>Speed override <input type="range" id="speed" min="5" max="100" step="5" value="100"> <output id="speedValue">100 %</output></label>
+        </div>
+        <div id="planSummary"><p class="hint">Plan a move from the Target tab to see it here.</p></div>
+        <div id="planCharts"></div>
       </section>
 
       <section class="tab" id="tab-safety" hidden>
         <h2>Singularities</h2>
         <div id="meters"></div>
         <p class="hint" id="singularityHint"></p>
+        <h2>Collisions</h2>
+        <ul id="hits"></ul>
+        <label class="check"><input type="checkbox" id="barrier" checked> barrier in the cell</label>
         <h2>Denavit-Hartenberg table</h2>
         <table id="dh"></table>
       </section>
