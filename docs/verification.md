@@ -10,6 +10,12 @@ machine: two CPU cores, no GPU, Node 22, Google Chrome with software rendering.
 | `npm test` | 84 of 84 pass | Robot maths, collisions, planner, program language |
 | `npm run e2e` | 46 of 46 pass | 23 checks in Chrome, each at 1440x900 and 390x844 |
 
+One full browser run from a fresh clone reported 45 of 46. The name of the failing
+check was not kept. Later full runs passed, including one with the processor kept
+busy. Reading the script turned up one timing race, in the check that presses Stop
+during a program; it failed on demand with a delay added and passes since the fix.
+Whether that race caused the one failure is not known.
+
 ## Against independent references
 
 - Forward kinematics and Jacobian agree with Robotics Toolbox 1.6.0 to 1e-9 on

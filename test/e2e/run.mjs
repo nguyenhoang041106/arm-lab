@@ -142,7 +142,8 @@ const CHECKS = {
   },
   async 'step runs one instruction, stop halts, reset restores the cell'(page) {
     await tab(page, 'program');
-    await page.fill('#program', 'MOVEJ PICK_A UP 200\nMOVEL PICK_A\nGRIP\nMOVEL PICK_A UP 200');
+    // The long wait keeps the program running until Stop is pressed, however slow the machine is.
+    await page.fill('#program', 'MOVEJ PICK_A UP 200\nMOVEL PICK_A\nGRIP\nMOVEL PICK_A UP 200\nWAIT 60');
     await page.click('#step');
     await statusStarts(page, 'Paused after line 1');
     await page.click('#step');
