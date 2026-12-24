@@ -2,6 +2,8 @@
 
 A 3D playground for a 6-axis robot arm that runs in the browser.
 
+**[Try the live demo](https://nguyenhoang041106.github.io/arm-lab/)**
+
 ![The arm carrying a part over the barrier](docs/images/desktop-program.png)
 
 ## What it does

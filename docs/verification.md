@@ -35,6 +35,15 @@ Whether that race caused the one failure is not known.
   Peak joint speed reached at most 1.002 times its limit and peak acceleration
   1.009 times. No sample was past a joint limit.
 
+## On GitHub
+
+- The test workflow (`npm test` and `npm run e2e`) passed on GitHub.
+- The Pages workflow published the site. In a desktop browser the live page loaded
+  without console errors, the pick-and-place program moved all three parts to
+  their targets, and every tab fitted a 375 pixel width. The browser pane was
+  hidden, which pauses animation, so the program was run with a substitute frame
+  timer and its on-screen smoothness was not watched.
+
 ## Independent review
 
 A separate AI agent that had not seen the code being written reviewed it and
@@ -60,7 +69,6 @@ The fixes themselves were checked by the tests above, not by a second review.
   them against ABB's datasheet before quoting them.
 - A real phone, touch gestures on real hardware, landscape, Safari or Firefox,
   and rendering on a GPU.
-- The GitHub Actions workflows, which have never run.
 - Opening the single-file build on Windows or macOS.
 
 ## Known limits
